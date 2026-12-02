@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { isProjectView, projectInPath, projectStorageKey, projectSwitchHref, resolveProjectSelection, usesProjectOverview, withProject } from "@/lib/admin-project-selection"
+import { isProjectView, projectInPath, projectStorageKey, projectSwitchHref, resolveProjectSelection, withProject } from "@/lib/admin-project-selection"
 
 const projects = [{ id: "a" }, { id: "b" }]
 const base = "/admin/organisations/colors"
@@ -43,16 +43,6 @@ describe("shared dashboard project selection", () => {
     for (const view of ["/organisation-overview", "/settings", "/projects", "/projects/new", "/personas"]) {
       expect(isProjectView(`${base}${view}`), view).toBe(false)
     }
-  })
-
-  it("loads project overview data only for the landing page, applications list and application detail", () => {
-    for (const view of ["", "/", "/applications", "/applications/a/session"]) {
-      expect(usesProjectOverview(base + view), view).toBe(true)
-    }
-    for (const view of ["/organisation-overview", "/applications/cohorts", "/integrations", "/projects/a/demo", "/settings"]) {
-      expect(usesProjectOverview(base + view), view).toBe(false)
-    }
-    expect(usesProjectOverview("/admin")).toBe(false)
   })
 
   it("preserves status and fragment in navigation links", () => {

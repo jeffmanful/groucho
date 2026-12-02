@@ -1,12 +1,14 @@
 import { describe, expect, it, vi } from "vitest"
 
-vi.mock("@/lib/supabase", () => ({ supabase: {} }))
+const { from } = vi.hoisted(() => ({ from: vi.fn() }))
+vi.mock("@/lib/supabase", () => ({ supabase: { from } }))
 
 import {
   applicationFromRow,
   applicationsCsv,
   applySharedFilters,
   cleanSearch,
+  countApplicationsByQueue,
   median,
   parseApplicationQueueFilters,
   withBand,
@@ -83,6 +85,28 @@ describe("application review queue", () => {
     const query = new FakeQuery()
     applySharedFilters(query, parseApplicationQueueFilters(new URLSearchParams()))
     expect(query.calls).toEqual([])
+  })
+
+  it("reuses the matching page count without issuing a second exact count for that queue", async () => {
+    const queries: FakeQuery[] = []
+    from.mockImplementation(() => ({
+      select() {
+        const query = new FakeQuery()
+        queries.push(query)
+        return Object.assign(query, {
+          then: (resolve: (result: unknown) => unknown) =>
+            Promise.resolve({ count: 8, error: null }).then(resolve),
+        })
+      },
+    }))
+    const filters = parseApplicationQueueFilters(new URLSearchParams({ queue: "approved", audience: "artist" }))
+    const counts = await countApplicationsByQueue({
+      organisationId: "org", projectId: "project", filters, matchingPageTotal: Promise.resolve(3),
+    })
+    expect(counts).toMatchObject({ all: 8, approved: 3, declined: 8 })
+    expect(queries).toHaveLength(6)
+    expect(queries.every(({ calls }) => calls.some(call => call[1] === "application_audience" && call[2] === "artist"))).toBe(true)
+    expect(queries.some(({ calls }) => calls.some(call => call[1] === "queue" && call[2] === "approved"))).toBe(false)
   })
 
   it("shapes a row for the dashboard", () => {

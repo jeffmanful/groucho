@@ -17,7 +17,7 @@ const PUBLIC_PATHS = [
   "/signup",
   "/api/organisations/signup",
 ]
-const STATIC_PREFIXES = ["/_next/", "/favicon.ico", "/fonts/", "/doorcheck/colors/"]
+const STATIC_PREFIXES = ["/_next/", "/favicon.ico", "/fonts/"]
 const REQUEST_ID_HEADER = "x-request-id"
 
 type ProxyAuthClient = {

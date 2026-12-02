@@ -92,23 +92,13 @@ type ReviewFigures = {
 /** Review workload across an organisation, from the application review queue view. */
 async function reviewFigures(organisationId: string, withDetail: boolean, now: Date): Promise<ReviewFigures> {
   const weekAgo = new Date(now.getTime() - 7 * DAY).toISOString()
-  const pending = await supabase
+  const pendingRequest = supabase
     .from("application_review_queue")
     .select("project_id")
     .eq("organisation_id", organisationId)
     .eq("queue", "ready_for_review")
     .limit(5000)
-  if (pending.error) {
-    // The view ships in migration 20261026230000; without it the dashboard still works, minus review figures.
-    return { available: false, toReviewByProject: new Map(), decidedLast7Days: 0, medianHoursToDecision: null, recent: [] }
-  }
-  const toReviewByProject = new Map<string, number>()
-  for (const row of (pending.data ?? []) as Array<{ project_id: string }>) {
-    toReviewByProject.set(row.project_id, (toReviewByProject.get(row.project_id) ?? 0) + 1)
-  }
-  if (!withDetail) return { available: true, toReviewByProject, decidedLast7Days: 0, medianHoursToDecision: null, recent: [] }
-
-  const [decidedRecently, decided, recent] = await Promise.all([
+  const detailRequest = withDetail ? Promise.all([
     supabase.from("application_review_queue").select("id", { count: "exact", head: true })
       .eq("organisation_id", organisationId).gte("decided_at", weekAgo),
     supabase.from("application_review_queue").select("updated_at, decided_at, decision_source")
@@ -118,7 +108,18 @@ async function reviewFigures(organisationId: string, withDetail: boolean, now: D
       .select("id, project_id, applicant_name, applicant_email, decision, decision_source, reviewer_email, decided_at")
       .eq("organisation_id", organisationId).not("decided_at", "is", null)
       .order("decided_at", { ascending: false }).limit(6),
-  ])
+  ]) : null
+  const [pending, detail] = await Promise.all([pendingRequest, detailRequest])
+  if (pending.error) {
+    // The view ships in migration 20261026230000; without it the dashboard still works, minus review figures.
+    return { available: false, toReviewByProject: new Map(), decidedLast7Days: 0, medianHoursToDecision: null, recent: [] }
+  }
+  const toReviewByProject = new Map<string, number>()
+  for (const row of (pending.data ?? []) as Array<{ project_id: string }>) {
+    toReviewByProject.set(row.project_id, (toReviewByProject.get(row.project_id) ?? 0) + 1)
+  }
+  if (!detail) return { available: true, toReviewByProject, decidedLast7Days: 0, medianHoursToDecision: null, recent: [] }
+  const [decidedRecently, decided, recent] = detail
   for (const result of [decidedRecently, decided, recent]) if (result.error) throw result.error
   // Policy decisions are near-instant, so the median reflects people's review time only.
   const hours = ((decided.data ?? []) as Array<{ updated_at: string; decided_at: string; decision_source: string | null }>)
@@ -138,15 +139,16 @@ async function reviewFigures(organisationId: string, withDetail: boolean, now: D
 export async function buildOrganisationSummary(
   actor: AdminActor,
   organisationId: string,
-  options: { detail: boolean; now?: Date } = { detail: true },
+  options: { detail: boolean; now?: Date; role?: NonNullable<OrganisationSummary["role"]> } = { detail: true },
 ): Promise<OrganisationSummary | null> {
   const now = options.now ?? new Date()
   const monthAgo = new Date(now.getTime() - 30 * DAY).toISOString()
-  const [{ data: organisation, error: orgError }, { data: projectRows, error: projectError }, members, role] = await Promise.all([
+  const [{ data: organisation, error: orgError }, { data: projectRows, error: projectError }, members, role, review] = await Promise.all([
     supabase.from("organisations").select("id, name, slug").eq("id", organisationId).maybeSingle(),
     supabase.from("projects").select("id, name, slug, settings, created_at").eq("organisation_id", organisationId).order("created_at", { ascending: true }),
     supabase.from("organisation_members").select("user_id", { count: "exact", head: true }).eq("organisation_id", organisationId),
-    actor.kind === "platform" ? Promise.resolve("platform" as const) : fetchOrgRole(actor.userId, organisationId),
+    options.role ?? (actor.kind === "platform" ? "platform" as const : fetchOrgRole(actor.userId, organisationId)),
+    reviewFigures(organisationId, options.detail, now),
   ])
   if (orgError) throw orgError
   if (projectError) throw projectError
@@ -156,14 +158,13 @@ export async function buildOrganisationSummary(
   const personaIds = [...new Set(projects
     .map((project) => settingsOf(project.settings).persona_id)
     .filter((id): id is string => typeof id === "string" && id.length > 0))]
-  const [personaRows, review, counts] = await Promise.all([
+  const [personaRows, counts] = await Promise.all([
     personaIds.length
       ? supabase.from("personas").select("id, name").in("id", personaIds).then(({ data, error }) => {
           if (error) throw error
           return (data ?? []) as Array<{ id: string; name: string }>
         })
       : Promise.resolve([] as Array<{ id: string; name: string }>),
-    reviewFigures(organisationId, options.detail, now),
     Promise.all(projects.map(async (project) => {
       const [conversations30d, conversationsTotal, activeNow, lastActivityAt] = await Promise.all([
         countSessions(project.id, { since: monthAgo }),

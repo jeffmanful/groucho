@@ -16,7 +16,6 @@ import type { ApplicantIdentity } from "@/lib/applicant-identity"
 import "@/packages/sdk/styles/groucho.css"
 import "./experience.css"
 import { useRouter } from "next/navigation"
-import Image from "next/image"
 import { createClient, type SupabaseClient } from "@supabase/supabase-js"
 import { MessageScroller } from "@shadcn/react/message-scroller"
 import {
@@ -325,49 +324,6 @@ type DoorcheckScene = {
   id: "threshold" | "signal" | "studio" | "gathering" | "reflection" | "afterglow"
   eyebrow: string
   caption: string
-}
-
-type ColorsVisual = {
-  id: "latin-mafia" | "fireboy-dml" | "violin-portrait" | "ho99o9"
-  src: string
-  position: string
-}
-
-const COLORS_VISUALS: ColorsVisual[] = [
-  {
-    id: "latin-mafia",
-    src: "/doorcheck/colors/latin-mafia.jpg",
-    position: "50% 32%",
-  },
-  {
-    id: "fireboy-dml",
-    src: "/doorcheck/colors/fireboy-dml.jpg",
-    position: "50% 36%",
-  },
-  {
-    id: "violin-portrait",
-    src: "/doorcheck/colors/violin-portrait.jpg",
-    position: "50% 50%",
-  },
-  {
-    id: "ho99o9",
-    src: "/doorcheck/colors/ho99o9.jpg",
-    position: "50% 44%",
-  },
-]
-
-function colorsVisualForQuestion(question: string): ColorsVisual {
-  const copy = question.toLowerCase()
-  if (/artist|music|song|sound|album|listen/.test(copy)) return COLORS_VISUALS[3]
-  if (/make|work|build|create|process|practice|project/.test(copy)) return COLORS_VISUALS[2]
-  if (/people|community|forum|together|room|belong/.test(copy)) return COLORS_VISUALS[0]
-  if (/honest|feel|think|why|learn|change|matter/.test(copy)) return COLORS_VISUALS[1]
-
-  const hash = Array.from(question).reduce(
-    (total, character) => total + character.charCodeAt(0),
-    0,
-  )
-  return COLORS_VISUALS[hash % COLORS_VISUALS.length]
 }
 
 function sceneForQuestion(
@@ -1139,9 +1095,8 @@ function StructuredOptionGrid({
       role="group"
       aria-label="Answer options"
     >
-      {options.map((option, optionIndex) => {
+      {options.map((option) => {
         const active = selectedOptions.includes(option)
-        const visual = COLORS_VISUALS[optionIndex % COLORS_VISUALS.length]
         return (
           <button
             key={option}
@@ -1163,18 +1118,6 @@ function StructuredOptionGrid({
           >
             {isColorsProject ? (
               <>
-                <Image
-                  src={visual.src}
-                  alt=""
-                  fill
-                  unoptimized
-                  sizes="(max-width: 640px) 50vw, 13rem"
-                  style={{
-                    objectFit: "cover",
-                    objectPosition: visual.position,
-                  }}
-                />
-                <span className="colors-chat-option-shade" aria-hidden="true" />
                 <span className="colors-chat-option-label">{option}</span>
                 <span className="colors-chat-option-check" aria-hidden="true">
                   <svg viewBox="0 0 20 20" fill="none">
@@ -1254,18 +1197,6 @@ function ColorsTranscript({
                 isUser ? "colors-chat-user-message" : "colors-chat-agent-message",
               )}
             >
-              {isIntroduction ? (
-                <div className="colors-chat-intro-media">
-                  <Image
-                    src="/doorcheck/colors/latin-mafia.jpg"
-                    alt="Members of the COLORS community"
-                    fill
-                    unoptimized
-                    sizes="(max-width: 640px) calc(100vw - 3rem), 26rem"
-                    style={{ objectFit: "cover", objectPosition: "50% 35%" }}
-                  />
-                </div>
-              ) : null}
               {isIntroduction && !hasAuthoredIntro ? (
                 <div className="colors-chat-intro-copy">
                   <p>
@@ -2504,7 +2435,6 @@ export function DoorCheckExperience({
     presenceState,
     concluded,
   )
-  const colorsVisual = colorsVisualForQuestion(currentBotMessage?.content ?? "")
   const speechSupported =
     typeof window !== "undefined" && "speechSynthesis" in window
   const acceptsDictation =
@@ -2624,31 +2554,7 @@ export function DoorCheckExperience({
       >
         {isGatekeeperPreview ? (
           <div className="doorcheck-backdrop" aria-hidden="true">
-            {isColorsProject ? (
-              <div
-                className="colors-doorcheck-media"
-                data-media-slot="conversation-scene"
-              >
-                {COLORS_VISUALS.map((visual) => (
-                  <div
-                    key={visual.id}
-                    className="colors-doorcheck-media__visual"
-                    data-active={visual.id === colorsVisual.id}
-                  >
-                    <Image
-                      src={visual.src}
-                      alt=""
-                      fill
-                      unoptimized
-                      sizes="100vw"
-                      priority={visual.id === colorsVisual.id}
-                      style={{ objectPosition: visual.position }}
-                    />
-                  </div>
-                ))}
-                <div className="colors-doorcheck-media__veil" />
-              </div>
-            ) : (
+            {!isColorsProject ? (
               <>
                 <div className="doorcheck-media" data-media-slot="conversation-scene">
                   <div className="doorcheck-media__shape doorcheck-media__shape--one" />
@@ -2661,7 +2567,7 @@ export function DoorCheckExperience({
                 </div>
                 <div className="doorcheck-colour-field" />
               </>
-            )}
+            ) : null}
           </div>
         ) : null}
         <header

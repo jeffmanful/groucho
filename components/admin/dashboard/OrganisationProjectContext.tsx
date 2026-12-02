@@ -64,7 +64,7 @@ function ProjectSelection({ children, storageKey, orgId, projects: allProjects, 
   const projects = allProjects.filter((project) => !project.archived && project.projectType !== "ticket_access")
   const requested = projectInPath(pathname) ?? params.get("project")
   const { project, unavailable } = resolveProjectSelection(projects, requested, remembered ?? null)
-  const loading = Boolean(orgId) && (!storageKey || remembered === undefined || (summaryLoading && !project))
+  const loading = Boolean(orgId) && (!storageKey || (requested === null && remembered === undefined) || (summaryLoading && !project))
 
   useEffect(() => {
     if (loading || !project || !storageKey) return

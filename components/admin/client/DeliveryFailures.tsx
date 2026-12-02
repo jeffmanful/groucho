@@ -9,10 +9,11 @@ import styles from "./client.module.css"
 
 type Delivery = Omit<NeedsYouDelivery, "projectName">
 
-function useDeliveryFailures(orgId: string, projectId: string, token: number) {
+function useDeliveryFailures(orgId: string, projectId: string, token: number, enabled = true) {
   const [state, setState] = useState<{ key: string; deliveries?: Delivery[]; error?: string } | null>(null)
   const key = `${orgId}:${projectId}:${token}`
   useEffect(() => {
+    if (!enabled) return
     const controller = new AbortController()
     fetch(`/api/admin/organisations/${orgId}/projects/${projectId}/delivery-failures`, { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
@@ -22,13 +23,16 @@ function useDeliveryFailures(orgId: string, projectId: string, token: number) {
       })
       .catch((error: Error) => { if (!controller.signal.aborted) setState({ key, error: error.message }) })
     return () => controller.abort()
-  }, [orgId, projectId, key])
+  }, [orgId, projectId, key, enabled])
   return state?.key === key ? state : null
 }
 
-export function DeliveryFailureAlert({ orgId, projectId, token = 0 }: { orgId: string; projectId: string; token?: number }) {
-  const state = useDeliveryFailures(orgId, projectId, token)
-  if (!state?.deliveries?.length) return null
+export function DeliveryFailureAlert({ orgId, projectId, token = 0, initial }: {
+  orgId: string; projectId: string; token?: number; initial?: boolean
+}) {
+  const seeded = token === 0 && initial !== undefined
+  const state = useDeliveryFailures(orgId, projectId, token, !seeded)
+  if (!(seeded ? initial : state?.deliveries?.length)) return null
   return <p className={dashboard.notice} role="status">Some application updates could not be delivered to your system. <Link className={dashboard.link} href={`/admin/organisations/${orgId}/integrations?project=${projectId}#delivery-failures`}>Check integrations</Link></p>
 }
 

@@ -1,10 +1,8 @@
 "use client"
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react"
-import { usePathname } from "next/navigation"
 import { useOrganisationProject } from "./OrganisationProjectContext"
 import { useOrganisationSummary } from "./OrganisationSummaryContext"
-import { usesProjectOverview } from "@/lib/admin-project-selection"
 import type { ProjectOverview } from "@/lib/project-overview"
 import type { ProjectReviewObjective } from "@/lib/project-review-objective"
 
@@ -18,20 +16,23 @@ type Value = {
 }
 const Context = createContext<Value>({ data: null, loading: false, error: null, refresh: () => {}, saveObjective: async () => { throw new Error("Select a project first.") } })
 
-export function ProjectOverviewProvider({ children }: { children: ReactNode }) {
+export function ProjectOverviewProvider({ children, initial }: {
+  children: ReactNode
+  initial?: { projectId: string; data: ProjectOverview }
+}) {
   const { orgId } = useOrganisationSummary()
   const { project } = useOrganisationProject()
-  const pathname = usePathname()
   const [token, setToken] = useState(0)
   const [result, setResult] = useState<{ scope: string; key: string; data?: ProjectOverview; error?: string } | null>(null)
   const controllerRef = useRef<AbortController | null>(null)
   const scope = orgId && project ? `/api/admin/organisations/${orgId}/projects/${project.id}` : null
-  const view = usesProjectOverview(pathname) ? pathname : null
-  const key = `${scope}|${view}|${token}`
+  const seed = initial && initial.projectId === project?.id ? initial.data : null
+  const hasInitialData = token === 0 && seed !== null
+  const key = `${scope}|${token}`
   const refresh = useCallback(() => setToken((n) => n + 1), [])
 
   useEffect(() => {
-    if (!scope || !view) return
+    if (!scope || hasInitialData) return
     const controller = new AbortController()
     controllerRef.current = controller
     fetch(`${scope}/overview`, { cache: "no-store", signal: controller.signal })
@@ -44,7 +45,7 @@ export function ProjectOverviewProvider({ children }: { children: ReactNode }) {
         if (!controller.signal.aborted) setResult((current) => ({ scope, key, data: current?.scope === scope ? current.data : undefined, error: error.message }))
       })
     return () => controller.abort()
-  }, [scope, view, key])
+  }, [scope, hasInitialData, key])
 
   const saveObjective = useCallback(async (input: ObjectiveInput) => {
     if (!scope) throw new Error("Select a project first.")
@@ -56,13 +57,16 @@ export function ProjectOverviewProvider({ children }: { children: ReactNode }) {
     }
     // An earlier overview request must not replace the brief that was just saved.
     controllerRef.current?.abort()
-    setResult((current) => current?.scope === scope && current.data
-      ? { ...current, error: undefined, data: { ...current.data, objective: body.objective! } } : current)
+    const objective = body.objective
+    setResult((current) => {
+      const data = (current?.scope === scope ? current.data : null) ?? seed
+      return data ? { scope, key, data: { ...data, objective } } : current
+    })
     refresh()
     return { warning: body.warning }
-  }, [scope, refresh])
+  }, [scope, key, seed, refresh])
   const current = result?.scope === scope ? result : null
-  return <Context.Provider value={{ data: current?.data ?? null, loading: Boolean(scope && view) && result?.key !== key, error: current?.error ?? null, refresh, saveObjective }}>{children}</Context.Provider>
+  return <Context.Provider value={{ data: current?.data ?? seed, loading: Boolean(scope) && !hasInitialData && result?.key !== key, error: current?.error ?? null, refresh, saveObjective }}>{children}</Context.Provider>
 }
 
 export function useProjectOverview() { return useContext(Context) }

@@ -12,9 +12,15 @@ export type ProjectOverview = {
 }
 
 /** Reading the landing page must not create a round or alter allocations. */
-export async function buildProjectOverview(organisationId: string, projectId: string): Promise<ProjectOverview> {
+export async function buildProjectOverview(
+  organisationId: string,
+  projectId: string,
+  projectSnapshot?: { settings: unknown },
+): Promise<ProjectOverview> {
   const [project, round, ready, awaiting, oldest] = await Promise.all([
-    supabase.from("projects").select("settings").eq("id", projectId).eq("organisation_id", organisationId).single(),
+    projectSnapshot
+      ? { data: projectSnapshot, error: null }
+      : supabase.from("projects").select("settings").eq("id", projectId).eq("organisation_id", organisationId).single(),
     supabase.from("allocation_rounds").select("id, name").eq("organisation_id", organisationId).eq("project_id", projectId)
       .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("application_review_queue").select("id", { count: "exact", head: true }).eq("organisation_id", organisationId).eq("project_id", projectId).eq("queue", "ready_for_review"),

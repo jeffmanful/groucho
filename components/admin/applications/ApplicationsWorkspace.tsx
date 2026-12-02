@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import type { RefObject } from "react"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
+import { useAdminWorkspace } from "@/components/admin/AdminWorkspace"
 import { useOrganisationProject } from "@/components/admin/dashboard/OrganisationProjectContext"
 import { useOrganisationSummary } from "@/components/admin/dashboard/OrganisationSummaryContext"
 import { DeliveryFailureAlert } from "@/components/admin/client/DeliveryFailures"
@@ -16,6 +17,8 @@ import { ReviewerReportView } from "@/components/admin/ReviewerReportView"
 import {
   apiSource,
   DEFAULT_FILTERS,
+  initialApplicationFilters,
+  queryString,
   PAGE_SIZE,
   QUEUE_LABEL,
   QUEUE_ORDER,
@@ -40,13 +43,9 @@ const QUEUE_TONE: Record<Exclude<QueueKey, "all">, BadgeTone> = {
   ready_for_review: "info", awaiting_assessment: "neutral", in_progress: "neutral", approved: "success", declined: "danger", abandoned: "neutral",
 }
 
-type OverviewResponse = {
-  organisations?: Array<{ id: string; name: string; canCreateProject?: boolean; projects?: Array<{ id: string; name: string; organisationId: string; projectType?: string }> }>
-}
-
 function formatDate(value: string | null | undefined): string {
   if (!value) return "—"
-  return new Date(value).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })
+  return new Date(value).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Europe/London" })
 }
 
 function formatDateTime(value: string | null | undefined): string {
@@ -82,21 +81,39 @@ function decisionAttribution(decision: NonNullable<ApplicationItem["decision"]>)
   return `By ${decision.reviewer ?? "a reviewer"}`
 }
 
-export function ApplicationsWorkspace({ organisationId }: { organisationId?: string } = {}) {
-  const { project } = useOrganisationProject()
-  return <ApplicationsWorkspaceContent key={organisationId ? `${organisationId}:${project?.id}` : "sample"} organisationId={organisationId} />
+type WorkspaceProps = {
+  organisationId?: string
+  initial?: { projectId: string; query: string; page: ApplicationsPage | null; deliveryWarning?: boolean }
 }
 
-function ApplicationsWorkspaceContent({ organisationId }: { organisationId?: string }) {
+export function ApplicationsWorkspace(props: WorkspaceProps = {}) {
+  const { project } = useOrganisationProject()
+  return <ApplicationsWorkspaceContent key={props.organisationId ? `${props.organisationId}:${project?.id}` : "sample"} {...props} />
+}
+
+function ApplicationsWorkspaceContent({ organisationId, initial }: WorkspaceProps) {
   const selection = useOrganisationProject()
+  const { data: workspace } = useAdminWorkspace()
   const { refresh: refreshOverview } = useProjectOverview()
   const { summary, refresh: refreshSummary } = useOrganisationSummary()
   const params = useSearchParams()
   const pathname = usePathname()
   const router = useRouter()
-  const [localProjects, setProjects] = useState<ProjectChoice[]>([DEMO_PROJECT])
+  const localProjects = useMemo<ProjectChoice[]>(() => {
+    if (organisationId) return []
+    return [
+      ...(workspace?.organisations ?? []).flatMap((organisation) =>
+        organisation.projects.filter((candidate) => candidate.projectType === "gatekeeper")
+          .map((candidate) => ({
+            id: candidate.id, organisationId: organisation.id, name: candidate.name,
+            organisationName: organisation.name, canDecide: organisation.canCreateProject,
+          })),
+      ),
+      DEMO_PROJECT,
+    ]
+  }, [organisationId, workspace])
   const [localProjectId, setProjectId] = useState<string>("")
-  const [localFilters, setFilters] = useState<ApplicationFilters>(() => ({ ...DEFAULT_FILTERS, sort: params.get("sort") === "longest_waiting" ? "longest_waiting" : DEFAULT_FILTERS.sort }))
+  const [localFilters, setFilters] = useState<ApplicationFilters>(() => initialApplicationFilters(null, params.get("sort")))
   const [searchDraft, setSearchDraft] = useState("")
   const [refreshToken, setRefreshToken] = useState(0)
   // The latest list result and the request it answers; "loading" is a mismatch with the current request.
@@ -126,35 +143,26 @@ function ApplicationsWorkspaceContent({ organisationId }: { organisationId?: str
   const queue = QUEUE_ORDER.includes(requestedQueue as QueueKey) ? requestedQueue as QueueKey : DEFAULT_FILTERS.queue
   const filters = useMemo(() => organisationId ? { ...localFilters, queue } : localFilters, [organisationId, localFilters, queue])
   const project = useMemo(() => projects.find((candidate) => candidate.id === projectId) ?? null, [projects, projectId])
+  const sourceOrgId = project?.organisationId
+  const isDemoProject = project?.demo === true
   const source = useMemo<ApplicationsSource | null>(() => {
-    if (!project) return null
-    return project.demo ? demoSource() : apiSource(project)
-  }, [project])
+    if (!projectId || !sourceOrgId) return null
+    return isDemoProject ? demoSource() : apiSource({ id: projectId, organisationId: sourceOrgId })
+  }, [isDemoProject, projectId, sourceOrgId])
 
   useEffect(() => {
     if (organisationId) return
-    let cancelled = false
-    void (async () => {
-      const response = await fetch("/api/admin/overview").catch(() => null)
-      const payload = response?.ok ? await response.json() as OverviewResponse : {}
-      if (cancelled) return
-      const real = (payload.organisations ?? [])
-        .filter((organisation) => !organisationId || organisation.id === organisationId)
-        .flatMap((organisation) =>
-        (organisation.projects ?? [])
-          .filter((candidate) => (candidate.projectType ?? "gatekeeper") === "gatekeeper")
-          .map((candidate) => ({ id: candidate.id, organisationId: candidate.organisationId || organisation.id, name: candidate.name, organisationName: organisation.name, canDecide: organisation.canCreateProject === true })))
-      // Inside an organisation only its projects are offered; the sample project lives with the demos.
-      const all = organisationId ? real : [...real, DEMO_PROJECT]
-      setProjects(all)
+    const frame = window.requestAnimationFrame(() => {
       const requested = new URLSearchParams(window.location.search).get("project")
       let remembered: string | null = null
       try { remembered = window.localStorage.getItem(PROJECT_KEY) } catch { /* storage unavailable */ }
-      const initial = all.find((candidate) => candidate.id === requested) ?? all.find((candidate) => candidate.id === remembered) ?? all[0]
-      setProjectId(initial?.id ?? "")
-    })()
-    return () => { cancelled = true }
-  }, [organisationId])
+      const initial = localProjects.find((candidate) => candidate.id === requested)
+        ?? localProjects.find((candidate) => candidate.id === remembered)
+        ?? localProjects[0]
+      setProjectId((current) => localProjects.some((candidate) => candidate.id === current) ? current : initial.id)
+    })
+    return () => window.cancelAnimationFrame(frame)
+  }, [organisationId, localProjects])
 
   function changeSearch(value: string) {
     setSearchDraft(value)
@@ -179,21 +187,23 @@ function ApplicationsWorkspaceContent({ organisationId }: { organisationId?: str
     return () => window.cancelAnimationFrame(frame)
   }, [pendingDecision])
 
-  const requestKey = `${projectId}|${JSON.stringify(filters)}|${refreshToken}`
+  const query = queryString(filters)
+  const requestKey = `${projectId}|${query}|${refreshToken}`
+  const serverPage = refreshToken === 0 && initial?.projectId === projectId && initial.query === query ? initial.page : null
   useEffect(() => {
-    if (!source) return
-    let cancelled = false
-    source.list(filters).then(
-      (next) => { if (!cancelled) setResult({ key: requestKey, page: next }) },
+    if (!source || serverPage) return
+    const controller = new AbortController()
+    source.list(filters, controller.signal).then(
+      (next) => { if (!controller.signal.aborted) setResult({ key: requestKey, page: next }) },
       (loadError) => {
-        if (!cancelled) setResult({ key: requestKey, error: loadError instanceof Error ? loadError.message : "Could not load applications." })
+        if (!controller.signal.aborted) setResult({ key: requestKey, error: loadError instanceof Error ? loadError.message : "Could not load applications." })
       },
     )
-    return () => { cancelled = true }
-  }, [filters, requestKey, source])
-  const page = result?.key === requestKey ? result.page ?? null : null
-  const loading = Boolean(source) && result?.key !== requestKey
-  const error = result?.key === requestKey ? result.error ?? null : null
+    return () => controller.abort()
+  }, [filters, requestKey, serverPage, source])
+  const page = serverPage ?? (result?.key === requestKey ? result.page ?? null : null)
+  const loading = Boolean(source) && !serverPage && result?.key !== requestKey
+  const error = !serverPage && result?.key === requestKey ? result.error ?? null : null
   const refresh = () => { setRefreshToken((token) => token + 1); if (organisationId) { refreshSummary(); refreshOverview() } }
 
   const selected = opened ? page?.applications.find((item) => item.id === opened.id) ?? opened : null
@@ -333,7 +343,7 @@ function ApplicationsWorkspaceContent({ organisationId }: { organisationId?: str
         </p>
       ) : null}
 
-      {organisationId && project ? <DeliveryFailureAlert orgId={organisationId} projectId={project.id} token={refreshToken} /> : null}
+      {organisationId && project ? <DeliveryFailureAlert orgId={organisationId} projectId={project.id} token={refreshToken} initial={initial?.projectId === project.id ? initial.deliveryWarning : undefined} /> : null}
 
       <section className={styles.metrics} aria-label="Review workload">
         <div className={styles.metric}>

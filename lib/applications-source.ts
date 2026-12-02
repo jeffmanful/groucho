@@ -101,6 +101,14 @@ export const DEFAULT_FILTERS: ApplicationFilters = {
   offset: 0,
 }
 
+export function initialApplicationFilters(queue: string | null, sort: string | null): ApplicationFilters {
+  return {
+    ...DEFAULT_FILTERS,
+    queue: QUEUE_ORDER.find((value) => value === queue) ?? DEFAULT_FILTERS.queue,
+    sort: sort === "longest_waiting" ? sort : DEFAULT_FILTERS.sort,
+  }
+}
+
 export type ApplicationsPage = {
   applications: ApplicationItem[]
   total: number
@@ -126,7 +134,7 @@ export type ProjectChoice = {
 }
 
 export interface ApplicationsSource {
-  list(filters: ApplicationFilters): Promise<ApplicationsPage>
+  list(filters: ApplicationFilters, signal?: AbortSignal): Promise<ApplicationsPage>
   detail(application: ApplicationItem): Promise<ApplicationDetail>
   decide(application: ApplicationItem, decision: "approved" | "declined", reason: string): Promise<void>
   exportCsv(filters: ApplicationFilters): Promise<{ filename: string; csv: string } | { url: string }>
@@ -167,11 +175,11 @@ async function json<T>(response: Response): Promise<T> {
 }
 
 /** Reads and writes a real project through the admin API. */
-export function apiSource(project: ProjectChoice): ApplicationsSource {
+export function apiSource(project: Pick<ProjectChoice, "id" | "organisationId">): ApplicationsSource {
   const base = `/api/admin/organisations/${project.organisationId}/projects/${project.id}`
   return {
-    async list(filters) {
-      return json<ApplicationsPage>(await fetch(`${base}/applications?${queryString(filters)}`, { cache: "no-store" }))
+    async list(filters, signal) {
+      return json<ApplicationsPage>(await fetch(`${base}/applications?${queryString(filters)}`, { cache: "no-store", signal }))
     },
     async detail(application) {
       const body = await json<{ messages?: ApplicationDetail["messages"]; reviewerReport?: ReviewerReport | null }>(

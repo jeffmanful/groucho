@@ -1,14 +1,6 @@
 import { NextRequest, NextResponse } from "next/server"
 import { resolveAdminActor } from "@/lib/admin-actor"
-import {
-  applicationFromRow,
-  applicationQueueMetrics,
-  countApplicationsByQueue,
-  listApplications,
-  parseApplicationQueueFilters,
-  withBand,
-} from "@/lib/application-queue"
-import { parseClientDecisionPolicy, suitabilityBand } from "@/lib/decision-policy"
+import { buildAdminApplicationsPage } from "@/lib/admin-applications-page"
 import { requireOrgMember, unauthorized } from "@/lib/org-access"
 import { supabase } from "@/lib/supabase"
 
@@ -31,33 +23,10 @@ export async function GET(
     .maybeSingle()
   if (projectError || !project) return NextResponse.json({ error: "Not found" }, { status: 404 })
 
-  const search = new URL(req.url).searchParams
-  const policy = parseClientDecisionPolicy(project.settings)
-  const filters = withBand(parseApplicationQueueFilters(search), search.get("band"), policy)
   try {
-    const [{ rows }, counts, metrics] = await Promise.all([
-      listApplications({ organisationId: orgId, projectId, filters, includeTotal: false }),
-      countApplicationsByQueue({ organisationId: orgId, projectId, filters }),
-      applicationQueueMetrics({ organisationId: orgId, projectId }),
-    ])
-    return NextResponse.json({
-      applications: rows.map((row) => {
-        const item = applicationFromRow(row)
-        return {
-          ...item,
-          assessment: {
-            ...item.assessment,
-            suitabilityBand: item.assessment.suitabilityScore === null
-              ? null : suitabilityBand(item.assessment.suitabilityScore, policy),
-          },
-        }
-      }),
-      total: counts[filters.queue],
-      counts,
-      metrics,
-      filters,
-      policy: { acceptanceThreshold: policy.acceptanceThreshold, reviewThreshold: policy.reviewThreshold },
-    })
+    return NextResponse.json(await buildAdminApplicationsPage({
+      organisationId: orgId, projectId, settings: project.settings, search: new URL(req.url).searchParams,
+    }))
   } catch (error) {
     console.error("application queue:", error)
     return NextResponse.json({ error: "Database error" }, { status: 500 })

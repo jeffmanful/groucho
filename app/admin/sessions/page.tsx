@@ -1,27 +1,32 @@
-"use client"
-
 import Link from "next/link"
-import { useEffect } from "react"
-import { useRouter, useSearchParams } from "next/navigation"
-import { useAdminWorkspace } from "@/components/admin/AdminWorkspace"
+import { redirect } from "next/navigation"
+import { dashboardNavigation } from "@/lib/admin-dashboard-data"
 
 /** Keep old conversation links working inside the organisation's shared project context. */
-export default function AdminSessionsPage() {
-  const { data, error } = useAdminWorkspace()
-  const params = useSearchParams()
-  const router = useRouter()
+export default async function AdminSessionsPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>
+}) {
+  const [data, search] = await Promise.all([dashboardNavigation(), searchParams])
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(search)) {
+    if (Array.isArray(value)) value.forEach((entry) => params.append(key, entry))
+    else if (value !== undefined) params.set(key, value)
+  }
+
   const requested = params.get("project")
   const organisation = requested
     ? data?.organisations.find((org) => org.projects.some((project) => project.id === requested))
     : data?.organisations.length === 1 ? data.organisations[0] : null
-  useEffect(() => {
-    if (!organisation) return
-    router.replace(`/admin/organisations/${organisation.id}/integrations/conversations${params.size ? `?${params}` : ""}`)
-  }, [organisation, params, router])
+
+  if (organisation) {
+    redirect(`/admin/organisations/${organisation.id}/integrations/conversations${params.size ? `?${params}` : ""}`)
+  }
   return <div style={{ padding: 32 }}>
-    {error ? <p role="alert">{error}</p> : !data || organisation ? <p role="status">Opening conversations…</p> : <>
+    {data ? <>
       <h1>{requested ? "Project unavailable" : "Choose an organisation"}</h1>
       <Link href="/admin">Open organisations</Link>
-    </>}
+    </> : <p role="alert">The workspace could not be loaded.</p>}
   </div>
 }

@@ -2,7 +2,7 @@
 
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { useEffect, useState, type CSSProperties } from "react"
+import { useState, type CSSProperties } from "react"
 import type { OrganisationSummary } from "@/lib/organisation-summary"
 import styles from "./dashboard.module.css"
 
@@ -64,10 +64,8 @@ function OrganisationTable({ organisations }: { organisations: OrganisationSumma
   )
 }
 
-export function OrganisationsHome() {
+export function OrganisationsHome({ result }: { result: { data?: Response; error?: string } }) {
   const router = useRouter()
-  const [token, setToken] = useState(0)
-  const [result, setResult] = useState<{ data?: Response; error?: string } | null>(null)
   const [creating, setCreating] = useState(false)
   const [name, setName] = useState("")
   const [slug, setSlug] = useState("")
@@ -75,25 +73,6 @@ export function OrganisationsHome() {
   const [saving, setSaving] = useState(false)
   const [formError, setFormError] = useState<string | null>(null)
 
-  useEffect(() => {
-    const controller = new AbortController()
-    fetch("/api/admin/organisation-summaries", { signal: controller.signal, cache: "no-store" })
-      .then(async (response) => {
-        const body = await response.json().catch(() => ({}))
-        if (!response.ok) throw new Error(typeof body.error === "string" ? body.error : "Organisations could not be loaded.")
-        const data = body as Response
-        // A member of a single organisation goes straight to it.
-        if (!data.isPlatform && data.organisations.length === 1) {
-          router.replace(`/admin/organisations/${data.organisations[0].id}`)
-          return
-        }
-        setResult({ data })
-      })
-      .catch((error: Error) => {
-        if (!controller.signal.aborted) setResult({ error: error.message })
-      })
-    return () => controller.abort()
-  }, [router, token])
 
   async function createOrganisation(event: React.FormEvent) {
     event.preventDefault()
@@ -114,7 +93,7 @@ export function OrganisationsHome() {
       setCreating(false)
       setName("")
       setSlug("")
-      setToken((value) => value + 1)
+      router.refresh()
     } catch (error) {
       setFormError(error instanceof Error ? error.message : "The organisation could not be created.")
     } finally {
@@ -122,7 +101,7 @@ export function OrganisationsHome() {
     }
   }
 
-  const organisations = result?.data?.organisations ?? []
+  const organisations = result.data?.organisations ?? []
   const withMembers = organisations.filter((org) => org.memberCount > 0)
   const withoutMembers = organisations.filter((org) => org.memberCount === 0)
 
@@ -133,7 +112,7 @@ export function OrganisationsHome() {
           <h1 className={styles.title}>Organisations</h1>
           <p className={styles.subtitle}>Choose a client to see its projects, applications and personas.</p>
         </div>
-        {result?.data?.isPlatform ? (
+        {result.data?.isPlatform ? (
           <div className={styles.actions}>
             <button type="button" className={styles.primary} onClick={() => setCreating((value) => !value)} aria-expanded={creating}>
               New organisation
@@ -168,15 +147,14 @@ export function OrganisationsHome() {
         </form>
       ) : null}
 
-      {!result ? <div className={styles.skeleton} aria-label="Loading organisations" /> : null}
-      {result?.error ? (
+      {result.error ? (
         <p className={styles.error} role="alert">
           {result.error}{" "}
-          <button type="button" className={styles.rowAction} onClick={() => setToken((value) => value + 1)}>Try again</button>
+          <button type="button" className={styles.rowAction} onClick={() => router.refresh()}>Try again</button>
         </p>
       ) : null}
 
-      {result?.data ? (
+      {result.data ? (
         withMembers.length ? (
           <OrganisationTable organisations={withMembers} />
         ) : (

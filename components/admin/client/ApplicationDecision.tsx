@@ -31,6 +31,8 @@ type History = {
   earlierApplications: Array<{ id: string; created_at: string; queue: string; decision: string | null; decision_reason: string | null; decided_at: string | null }>
 }
 
+type InitialApplication = { value: Loaded; detail: Detail | null; history: History | null }
+
 const RECOMMENDATION = {
   recommend: { label: "Recommended", dot: styles.dotSuccess },
   human_review: { label: "Review", dot: styles.dotWarning },
@@ -60,15 +62,19 @@ function firstName(name: string): string {
   return name.split(/\s+/)[0] || name
 }
 
-export function ApplicationDecision({ projectId, sessionId }: { projectId: string; sessionId: string }) {
+export function ApplicationDecision({ projectId, sessionId, initial }: {
+  projectId: string
+  sessionId: string
+  initial?: InitialApplication
+}) {
   const { orgId, refresh: refreshOrganisation } = useOrganisationSummary()
   const { refresh: refreshOverview } = useProjectOverview()
   const refresh = () => { refreshOrganisation(); refreshOverview() }
   const base = `/api/admin/organisations/${orgId}/projects/${projectId}`
   const [token, setToken] = useState(0)
   const [loaded, setLoaded] = useState<{ key: string; value?: Loaded; error?: string } | null>(null)
-  const [detail, setDetail] = useState<Detail | null>(null)
-  const [history, setHistory] = useState<History | null>(null)
+  const [loadedDetail, setDetail] = useState<Detail | null>(null)
+  const [loadedHistory, setHistory] = useState<History | null>(null)
   const [choice, setChoice] = useState<"approved" | "declined" | null>(null)
   const [note, setNote] = useState("")
   const [shareable, setShareable] = useState("")
@@ -81,7 +87,7 @@ export function ApplicationDecision({ projectId, sessionId }: { projectId: strin
   const key = `${orgId}|${projectId}|${sessionId}|${token}`
 
   useEffect(() => {
-    if (!orgId) return
+    if (!orgId || (initial && token === 0)) return
     let cancelled = false
     const get = async <T,>(path: string): Promise<T> => {
       const response = await fetch(path, { cache: "no-store" })
@@ -106,9 +112,11 @@ export function ApplicationDecision({ projectId, sessionId }: { projectId: strin
     return () => {
       cancelled = true
     }
-  }, [orgId, base, sessionId, key])
+  }, [orgId, base, sessionId, key, initial, token])
 
-  const value = loaded?.value
+  const value = loaded ? loaded.value : initial?.value
+  const detail = loaded ? loadedDetail : initial?.detail ?? null
+  const history = loaded ? loadedHistory : initial?.history ?? null
   const application = value?.application
   const name = application?.applicant.name ?? application?.applicant.email ?? "Applicant"
   const report = detail?.reviewerReport ?? null
