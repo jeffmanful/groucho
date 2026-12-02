@@ -39,7 +39,9 @@ export function syntheticReply(request: ModelRequest) {
     reply: turn >= 6 ? "Thanks for sharing your connection to live music." : questions[turn - 1] ?? questions[0],
     close: turn >= 6, boundary: "none", boundaryQuestion: "", addsNewContext: true,
     choiceKey: turn === 5 ? "night" : "none",
-    facts: turn <= 6 ? [{ key: keys[turn - 1], value: answer, sourceQuote: answer }] : [],
+    // Natural conversations only keep facts attributed to the visitor, and their tool requires memory.
+    facts: turn <= 6 ? [{ key: keys[turn - 1], value: answer, subject: "visitor", sourceQuote: answer }] : [],
+    memory: [],
   }
 }
 
