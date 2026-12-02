@@ -35,8 +35,8 @@ export async function GET(
   const policy = parseClientDecisionPolicy(project.settings)
   const filters = withBand(parseApplicationQueueFilters(search), search.get("band"), policy)
   try {
-    const [{ rows, total }, counts, metrics] = await Promise.all([
-      listApplications({ organisationId: orgId, projectId, filters }),
+    const [{ rows }, counts, metrics] = await Promise.all([
+      listApplications({ organisationId: orgId, projectId, filters, includeTotal: false }),
       countApplicationsByQueue({ organisationId: orgId, projectId, filters }),
       applicationQueueMetrics({ organisationId: orgId, projectId }),
     ])
@@ -52,7 +52,7 @@ export async function GET(
           },
         }
       }),
-      total,
+      total: counts[filters.queue],
       counts,
       metrics,
       filters,

@@ -1,7 +1,6 @@
 import type { AdminActor } from "@/lib/admin-actor"
 import {
   fetchOrgRole,
-  listAccessibleOrgIds,
   type OrgRole,
 } from "@/lib/org-access"
 import { parseProjectType } from "@/lib/project-settings"
@@ -75,57 +74,37 @@ function settingsField(
   return typeof v === "string" ? v : null
 }
 
-async function canCreateForOrg(
-  actor: AdminActor,
-  orgId: string,
-): Promise<boolean> {
-  if (actor.kind === "platform") return true
-  const role = await fetchOrgRole(actor.userId, orgId)
-  return role === "owner" || role === "admin"
-}
-
 export async function buildAdminOverview(
   actor: AdminActor,
+  options: { includeActivity?: boolean } = {},
 ): Promise<AdminOverviewPayload> {
-  const orgIds = await listAccessibleOrgIds(actor)
-
-  if (orgIds.length === 0) {
-    return {
-      actor: {
-        kind: actor.kind,
-        ...(actor.kind === "member" ? { userId: actor.userId } : {}),
-        email: actor.email,
-        isPlatform: actor.kind === "platform",
-      },
-      stats: {
-        organisations: 0,
-        projects: 0,
-        activeSessions: 0,
-        sessionsToday: 0,
-        completedSessionsToday: 0,
-      },
-      organisations: [],
-      recentSessions: [],
-    }
+  let roles: Map<string, string> | null = null
+  if (actor.kind === "member") {
+    const { data, error } = await supabase
+      .from("organisation_members").select("organisation_id, role").eq("user_id", actor.userId)
+    if (error) throw error
+    roles = new Map((data ?? []).map((membership) => [membership.organisation_id, membership.role]))
   }
 
-  const { data: orgRows, error: orgErr } = await supabase
-    .from("organisations")
-    .select("id, name, slug")
-    .in("id", orgIds)
-    .order("name", { ascending: true })
+  let orgQuery = supabase.from("organisations")
+    .select("id, name, slug").order("created_at", { ascending: true })
+  let projectQuery = supabase.from("projects")
+    .select("id, name, slug, organisation_id, settings").order("created_at", { ascending: true })
 
-  if (orgErr) throw orgErr
+  if (roles) {
+    const orgIds = [...roles.keys()]
+    orgQuery = orgQuery.in("id", orgIds)
+    projectQuery = projectQuery.in("organisation_id", orgIds)
+  }
+  const [orgResult, projectResult] = roles?.size === 0
+    ? [{ data: [], error: null }, { data: [], error: null }]
+    : await Promise.all([orgQuery, projectQuery])
+  if (orgResult.error) throw orgResult.error
+  if (projectResult.error) throw projectResult.error
+  const orgRows = orgResult.data ?? []
+  const projectRows = projectResult.data ?? []
 
-  const { data: projectRows, error: projErr } = await supabase
-    .from("projects")
-    .select("id, name, slug, organisation_id, settings, created_at")
-    .in("organisation_id", orgIds)
-    .order("created_at", { ascending: true })
-
-  if (projErr) throw projErr
-
-  const projects = projectRows ?? []
+  const projects = projectRows
   const projectIds = projects.map((p) => p.id)
 
   const startOfToday = new Date()
@@ -141,7 +120,7 @@ export async function buildAdminOverview(
   }
 
   let sessions: SessionAgg[] = []
-  if (projectIds.length > 0) {
+  if (options.includeActivity !== false && projectIds.length > 0) {
     const { data: sessionRows, error: sessErr } = await supabase
       .from("sessions")
       .select("id, session_id, project_id, status, updated_at, created_at")
@@ -178,7 +157,7 @@ export async function buildAdminOverview(
     if (!prev || updated > prev) lastByProject.set(s.project_id, updated)
   }
 
-  const orgById = new Map((orgRows ?? []).map((o) => [o.id, o]))
+  const orgById = new Map(orgRows.map((org) => [org.id, org]))
   const projectsByOrg = new Map<string, typeof projects>()
   for (const p of projects) {
     const list = projectsByOrg.get(p.organisation_id) ?? []
@@ -187,11 +166,10 @@ export async function buildAdminOverview(
   }
 
   const organisations: OverviewOrganisation[] = []
-  for (const orgId of orgIds) {
-    const org = orgById.get(orgId)
-    if (!org) continue
-    const orgProjects = projectsByOrg.get(orgId) ?? []
-    const canCreate = await canCreateForOrg(actor, orgId)
+  for (const org of orgRows) {
+    const orgProjects = projectsByOrg.get(org.id) ?? []
+    const role = roles?.get(org.id)
+    const canCreate = actor.kind === "platform" || role === "owner" || role === "admin"
 
     organisations.push({
       id: org.id,

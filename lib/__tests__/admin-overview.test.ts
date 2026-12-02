@@ -148,6 +148,21 @@ describe("buildAdminOverview", () => {
     expect(alpha?.projects[0].projectType).toBe("onboarding")
   })
 
+  it("loads navigation and project ownership without requesting session activity", async () => {
+    const { supabase } = await import("@/lib/supabase")
+    const { buildAdminOverview } = await import("@/lib/admin-overview")
+    const from = vi.spyOn(supabase, "from")
+    const payload = await buildAdminOverview(
+      { kind: "member", userId: "user-1", email: "member@example.com" },
+      { includeActivity: false },
+    )
+
+    expect(payload.organisations.map(org => org.id)).toEqual(["org-a"])
+    expect(payload.organisations[0].projects.map(project => project.id)).toEqual(["proj-1"])
+    expect(payload.organisations[0].canCreateProject).toBe(false)
+    expect(from.mock.calls.map(([table]) => table)).toEqual(["organisation_members", "organisations", "projects"])
+  })
+
   it("member actor is scoped to membership orgs only", async () => {
     const { buildAdminOverview } = await import("@/lib/admin-overview")
     const payload = await buildAdminOverview({

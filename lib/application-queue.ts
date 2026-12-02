@@ -173,9 +173,9 @@ export type QueueRow = {
   latest_outcome_at?: string | null
 }
 
-function baseQuery(organisationId: string, projectId: string, head = false, columns = QUEUE_COLUMNS) {
+function baseQuery(organisationId: string, projectId: string, head = false, columns = QUEUE_COLUMNS, includeTotal = true) {
   return supabase.from("application_review_queue")
-    .select(head ? "id" : columns, head ? { count: "exact", head: true } : { count: "exact" })
+    .select(head ? "id" : columns, head ? { count: "exact", head: true } : includeTotal ? { count: "exact" } : undefined)
     .eq("organisation_id", organisationId)
     .eq("project_id", projectId)
 }
@@ -186,11 +186,12 @@ export async function listApplications(input: {
   projectId: string
   filters: ApplicationQueueFilters
   limit?: number
-}): Promise<{ rows: QueueRow[]; total: number }> {
+  includeTotal?: boolean
+}): Promise<{ rows: QueueRow[]; total: number | null }> {
   const { filters } = input
   const limit = input.limit ?? filters.limit
   const { data, error, count } = await withQueueColumns((columns) => {
-    let query = applySharedFilters(baseQuery(input.organisationId, input.projectId, false, columns), filters)
+    let query = applySharedFilters(baseQuery(input.organisationId, input.projectId, false, columns, input.includeTotal), filters)
     if (filters.queue !== "all") query = query.eq("queue", filters.queue)
     if (filters.sort === "suitability") {
       query = query.order("suitability_score", { ascending: false, nullsFirst: false }).order("created_at", { ascending: false })
@@ -206,7 +207,7 @@ export async function listApplications(input: {
     return query.range(filters.offset, filters.offset + limit - 1)
   })
   if (error) throw error
-  return { rows: (data ?? []) as unknown as QueueRow[], total: count ?? 0 }
+  return { rows: (data ?? []) as unknown as QueueRow[], total: input.includeTotal === false ? null : count ?? 0 }
 }
 
 /** Count per queue, applying every filter except the queue itself. */
@@ -215,15 +216,16 @@ export async function countApplicationsByQueue(input: {
   projectId: string
   filters: ApplicationQueueFilters
 }): Promise<Record<ApplicationQueue | "all", number>> {
-  const queues = [...APPLICATION_QUEUES, "all"] as const
-  const results = await Promise.all(queues.map(async (queue) => {
-    let query = applySharedFilters(baseQuery(input.organisationId, input.projectId, true), input.filters)
-    if (queue !== "all") query = query.eq("queue", queue)
-    const { count, error } = await query
+  const results = await Promise.all(APPLICATION_QUEUES.map(async (queue) => {
+    const { count, error } = await applySharedFilters(
+      baseQuery(input.organisationId, input.projectId, true), input.filters,
+    ).eq("queue", queue)
     if (error) throw error
     return [queue, count ?? 0] as const
   }))
-  return Object.fromEntries(results) as Record<ApplicationQueue | "all", number>
+  // The review view assigns every row to exactly one of these queues.
+  const counts = Object.fromEntries(results) as Record<ApplicationQueue, number>
+  return { ...counts, all: results.reduce((total, [, count]) => total + count, 0) }
 }
 
 export type QueueMetrics = {

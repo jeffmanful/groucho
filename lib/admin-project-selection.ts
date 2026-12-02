@@ -13,6 +13,11 @@ export function isProjectView(pathname: string): boolean {
   return /^\/admin\/organisations\/[^/]+\/?$/.test(pathname) || /\/organisations\/[^/]+\/(applications|entries|cohorts|decisions|conversations|integrations|advanced)(\/|$)/.test(pathname) || projectInPath(pathname) !== null
 }
 
+/** Only the project landing page and review screens render the overview or its objective. */
+export function usesProjectOverview(pathname: string): boolean {
+  return /^\/admin\/organisations\/[^/]+(?:\/applications(?:\/[^/]+\/[^/]+)?)?\/?$/.test(pathname)
+}
+
 export function resolveProjectSelection<T extends { id: string }>(projects: T[], requested: string | null, remembered: string | null) {
   const wanted = requested ?? remembered
   return {

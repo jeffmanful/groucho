@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { usePathname } from "next/navigation"
 import { useOrganisationProject } from "./OrganisationProjectContext"
 import { useOrganisationSummary } from "./OrganisationSummaryContext"
+import { usesProjectOverview } from "@/lib/admin-project-selection"
 import type { ProjectOverview } from "@/lib/project-overview"
 import type { ProjectReviewObjective } from "@/lib/project-review-objective"
 
@@ -25,11 +26,12 @@ export function ProjectOverviewProvider({ children }: { children: ReactNode }) {
   const [result, setResult] = useState<{ scope: string; key: string; data?: ProjectOverview; error?: string } | null>(null)
   const controllerRef = useRef<AbortController | null>(null)
   const scope = orgId && project ? `/api/admin/organisations/${orgId}/projects/${project.id}` : null
-  const key = `${scope}|${pathname}|${token}`
+  const view = usesProjectOverview(pathname) ? pathname : null
+  const key = `${scope}|${view}|${token}`
   const refresh = useCallback(() => setToken((n) => n + 1), [])
 
   useEffect(() => {
-    if (!scope) return
+    if (!scope || !view) return
     const controller = new AbortController()
     controllerRef.current = controller
     fetch(`${scope}/overview`, { cache: "no-store", signal: controller.signal })
@@ -42,7 +44,7 @@ export function ProjectOverviewProvider({ children }: { children: ReactNode }) {
         if (!controller.signal.aborted) setResult((current) => ({ scope, key, data: current?.scope === scope ? current.data : undefined, error: error.message }))
       })
     return () => controller.abort()
-  }, [scope, key])
+  }, [scope, view, key])
 
   const saveObjective = useCallback(async (input: ObjectiveInput) => {
     if (!scope) throw new Error("Select a project first.")
@@ -60,7 +62,7 @@ export function ProjectOverviewProvider({ children }: { children: ReactNode }) {
     return { warning: body.warning }
   }, [scope, refresh])
   const current = result?.scope === scope ? result : null
-  return <Context.Provider value={{ data: current?.data ?? null, loading: Boolean(scope) && result?.key !== key, error: current?.error ?? null, refresh, saveObjective }}>{children}</Context.Provider>
+  return <Context.Provider value={{ data: current?.data ?? null, loading: Boolean(scope && view) && result?.key !== key, error: current?.error ?? null, refresh, saveObjective }}>{children}</Context.Provider>
 }
 
 export function useProjectOverview() { return useContext(Context) }

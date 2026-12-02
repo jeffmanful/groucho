@@ -19,33 +19,38 @@ type Workspace = {
 const Context = createContext<Workspace | null>(null)
 export function AdminWorkspaceProvider({ children }: { children: ReactNode }) {
   const pathname = usePathname()
-  const [data, setData] = useState<AdminOverviewPayload | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const view = pathname === "/admin" ? "overview" : "navigation"
+  const [overview, setOverview] = useState<AdminOverviewPayload | null>(null)
+  const [navigation, setNavigation] = useState<AdminOverviewPayload | null>(null)
+  const [settled, setSettled] = useState<{ key: string; error: string | null } | null>(null)
   const [attempt, setAttempt] = useState(0)
+  const key = `${view}:${attempt}`
+  const data = view === "overview" ? overview : navigation ?? overview
+  const loading = settled?.key !== key
+  const error = loading ? null : settled.error
+
   useEffect(() => {
     const controller = new AbortController()
-    fetch("/api/admin/overview", { signal: controller.signal })
+    const url = view === "overview" ? "/api/admin/overview" : "/api/admin/overview?view=navigation"
+    fetch(url, { signal: controller.signal, cache: "no-store" })
       .then(async (response) => {
         if (!response.ok)
           throw new Error("The workspace could not be loaded. Try again.")
         const payload = (await response.json()) as AdminOverviewPayload
         if (controller.signal.aborted) return
-        setData(payload)
-        setLoading(false)
-        setError(null)
+        if (view === "overview") setOverview(payload)
+        setNavigation(payload)
+        setSettled({ key, error: null })
       })
       .catch((error) => {
         if (controller.signal.aborted) return
-        setError(
-          error instanceof Error
-            ? error.message
-            : "The workspace could not be loaded.",
-        )
-        setLoading(false)
+        setSettled({
+          key,
+          error: error instanceof Error ? error.message : "The workspace could not be loaded.",
+        })
       })
     return () => controller.abort()
-  }, [pathname, attempt])
+  }, [view, key])
   return (
     <Context.Provider
       value={{
@@ -53,8 +58,6 @@ export function AdminWorkspaceProvider({ children }: { children: ReactNode }) {
         loading,
         error,
         retry: () => {
-          setLoading(true)
-          setError(null)
           setAttempt((n) => n + 1)
         },
       }}

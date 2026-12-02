@@ -259,3 +259,34 @@
     font-size: 16px;
   }
 }
+.notice {
+  padding: 12px 14px;
+  border: 1px solid #1d3b2a;
+  border-radius: 6px;
+  background: #0c1711;
+  color: #bfe5cd;
+}
+.labelRow {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.page .labelRow a {
+  color: var(--secondary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.page .labelRow a:hover {
+  color: var(--foreground);
+}
+.hint {
+  color: var(--muted);
+}
+.page a.submit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 0;
+  color: var(--background);
+}
