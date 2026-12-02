@@ -9,6 +9,7 @@ import { useProjectOverview } from "./ProjectOverviewContext"
 import { useOrganisationProject } from "./OrganisationProjectContext"
 import { useOrganisationSummary } from "./OrganisationSummaryContext"
 import styles from "./project-overview.module.css"
+import { ListSkeleton } from "@/components/admin/Skeletons"
 
 export function ProjectObjective({ reviewing = false }: { reviewing?: boolean }) {
   const { data, error: loadError, refresh, saveObjective } = useProjectOverview()
@@ -104,7 +105,7 @@ export function ProjectObjective({ reviewing = false }: { reviewing?: boolean })
         </form>
       ) : (
         <>
-          {objective?.text ? <p className={styles.objectiveText}>{objective.text}</p> : <p className={styles.secondary}>{data ? "No objective set yet. Add a shared focus for this round of application reviews." : loadError ? "The current objective could not be loaded." : "Loading the current objective…"}</p>}
+          {objective?.text ? <p className={styles.objectiveText}>{objective.text}</p> : !data && !loadError ? <ListSkeleton label="Loading the current objective" rows={2} /> : <p className={styles.secondary}>{data ? "No objective set yet. Add a shared focus for this round of application reviews." : "The current objective could not be loaded."}</p>}
           {data ? <div className={styles.objectiveFooter}>
             <span className={styles.meta}>{target ? `For ${target.name}` : data.round ? `Current round: ${data.round.name}` : "Shared project review guidance"}</span>
             {!reviewing && objective ? <span className={styles.meta}>Updated {objective.updatedBy ? `by ${objective.updatedBy} · ` : ""}{shortDate(objective.updatedAt)}</span> : null}

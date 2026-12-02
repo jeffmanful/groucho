@@ -9,6 +9,7 @@ import { WEBHOOK_EVENTS, WEBHOOK_EVENT_LABELS, type WebhookEvent } from "@/lib/w
 import styles from "./dashboard.module.css"
 import { DeliveryFailures } from "@/components/admin/client/DeliveryFailures"
 import { ApplicationInvitations } from "@/components/admin/client/ApplicationInvitations"
+import { keepLoaded, lastLoaded } from "@/lib/admin-client-cache"
 
 type ApiKey = { id: string; key_prefix: string; label: string | null; scopes?: string[]; last_used_at: string | null; created_at: string; revoked_at: string | null }
 type KeyUse = "conversations" | "applications"
@@ -64,7 +65,13 @@ function Secret({ label, value, onDismiss }: { label: string; value: string; onD
 export function ProjectIntegrations({ projectId }: { projectId: string }) {
   const { orgId, summary } = useOrganisationSummary()
   const [token, setToken] = useState(0)
-  const [data, setData] = useState<{ key: string; keys?: ApiKey[]; hooks?: Webhook[]; error?: string } | null>(null)
+  const keysUrl = `/api/admin/organisations/${orgId}/projects/${projectId}/api-keys`
+  const hooksUrl = `/api/admin/organisations/${orgId}/projects/${projectId}/webhooks`
+  // Opened again in this tab, the page shows what it last loaded while it checks for changes.
+  const [data, setData] = useState<{ key: string; keys?: ApiKey[]; hooks?: Webhook[]; error?: string } | null>(() => {
+    const keys = lastLoaded<ApiKey[]>(keysUrl), hooks = lastLoaded<Webhook[]>(hooksUrl)
+    return keys && hooks ? { key: `${orgId}|${projectId}|0`, keys, hooks } : null
+  })
   const [notice, setNotice] = useState<{ error: boolean; text: string } | null>(null)
   const [secret, setSecret] = useState<{ label: string; value: string } | null>(null)
   const [keyLabel, setKeyLabel] = useState("")
@@ -83,15 +90,15 @@ export function ProjectIntegrations({ projectId }: { projectId: string }) {
     if (!orgId) return
     let cancelled = false
     Promise.all([
-      fetch(`/api/admin/organisations/${orgId}/projects/${projectId}/api-keys`, { cache: "no-store" }).then((response) => readJson<ApiKey[] | { keys?: ApiKey[] }>(response, "API keys could not be loaded.")),
-      fetch(`/api/admin/organisations/${orgId}/projects/${projectId}/webhooks`, { cache: "no-store" }).then((response) => readJson<Webhook[] | { webhooks?: Webhook[] }>(response, "Webhooks could not be loaded.")),
+      fetch(keysUrl, { cache: "no-store" }).then((response) => readJson<ApiKey[] | { keys?: ApiKey[] }>(response, "API keys could not be loaded.")),
+      fetch(hooksUrl, { cache: "no-store" }).then((response) => readJson<Webhook[] | { webhooks?: Webhook[] }>(response, "Webhooks could not be loaded.")),
     ])
       .then(([keys, hooks]) => {
         if (cancelled) return
         setData({
           key,
-          keys: Array.isArray(keys) ? keys : keys.keys ?? [],
-          hooks: Array.isArray(hooks) ? hooks : hooks.webhooks ?? [],
+          keys: keepLoaded<ApiKey[]>(keysUrl)(Array.isArray(keys) ? keys : keys.keys ?? []),
+          hooks: keepLoaded<Webhook[]>(hooksUrl)(Array.isArray(hooks) ? hooks : hooks.webhooks ?? []),
         })
       })
       .catch((error: Error) => {
@@ -100,7 +107,7 @@ export function ProjectIntegrations({ projectId }: { projectId: string }) {
     return () => {
       cancelled = true
     }
-  }, [orgId, projectId, key])
+  }, [orgId, projectId, key, keysUrl, hooksUrl])
 
   const project = summary?.projects.find((candidate) => candidate.id === projectId) ?? null
   const canManage = Boolean(summary?.canManage)

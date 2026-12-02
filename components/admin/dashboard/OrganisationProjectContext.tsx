@@ -4,10 +4,11 @@ import { createContext, useCallback, useContext, useEffect, useSyncExternalStore
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { useAdminWorkspace } from "@/components/admin/AdminWorkspace"
 import { useOrganisationSummary } from "./OrganisationSummaryContext"
-import { isProjectView, projectInPath, projectStorageKey, projectSwitchHref, resolveProjectSelection, withProject } from "@/lib/admin-project-selection"
+import { isProjectView, projectCookieName, projectInPath, projectStorageKey, projectSwitchHref, resolveProjectSelection, withProject } from "@/lib/admin-project-selection"
 import type { ProjectSummary } from "@/lib/organisation-summary"
 import styles from "../admin-workspace.module.css"
 import dashboard from "./dashboard.module.css"
+import { PageSkeleton } from "../Skeletons"
 
 type Selection = {
   project: ProjectSummary | null
@@ -22,13 +23,17 @@ const Context = createContext<Selection>({ project: null, projects: [], loading:
 const selectionMemory = new Map<string, string>()
 const selectionEvent = "groucho-project-changed"
 
+function rememberOnServer(orgId: string, id: string) {
+  document.cookie = `${projectCookieName(orgId)}=${encodeURIComponent(id)}; path=/admin; max-age=31536000; samesite=lax`
+}
+
 function rememberProject(key: string, id: string) {
   selectionMemory.set(key, id)
   try { window.localStorage.setItem(key, id) } catch { /* The URL and in-memory selection still work. */ }
   window.dispatchEvent(new Event(selectionEvent))
 }
 
-function useRememberedProject(key: string | null) {
+function useRememberedProject(key: string | null, server: string | null) {
   const subscribe = useCallback((notify: () => void) => {
     const onStorage = (event: StorageEvent) => {
       if (event.key === key || event.key === null) { if (key) selectionMemory.delete(key); notify() }
@@ -42,38 +47,40 @@ function useRememberedProject(key: string | null) {
     if (selectionMemory.has(key)) return selectionMemory.get(key)!
     try { return window.localStorage.getItem(key) } catch { return null }
   }, [key])
-  return useSyncExternalStore(subscribe, snapshot, () => undefined)
+  // The server only knows the cookie; without one the browser's own record decides after hydration.
+  return useSyncExternalStore(subscribe, snapshot, () => server ?? undefined)
 }
 
-export function OrganisationProjectProvider({ children }: { children: ReactNode }) {
+export function OrganisationProjectProvider({ children, remembered }: { children: ReactNode; remembered: string | null }) {
   const { data } = useAdminWorkspace()
   const { orgId, summary, loading: summaryLoading } = useOrganisationSummary()
   // Account and organisation changes get a fresh storage read, without carrying another client's selection.
   const identity = data ? `${data.actor.kind}:${data.actor.userId ?? data.actor.email ?? "platform"}` : null
   const storageKey = orgId && identity ? projectStorageKey(identity, orgId) : null
-  return <ProjectSelection key={storageKey ?? "loading"} storageKey={storageKey} orgId={orgId} summaryLoading={summaryLoading} projects={summary?.projects ?? []}>{children}</ProjectSelection>
+  return <ProjectSelection key={storageKey ?? "loading"} storageKey={storageKey} serverRemembered={remembered} orgId={orgId} summaryLoading={summaryLoading} projects={summary?.projects ?? []}>{children}</ProjectSelection>
 }
 
-function ProjectSelection({ children, storageKey, orgId, projects: allProjects, summaryLoading }: {
-  children: ReactNode; storageKey: string | null; orgId: string | null; projects: ProjectSummary[]; summaryLoading: boolean
+function ProjectSelection({ children, storageKey, serverRemembered, orgId, projects: allProjects, summaryLoading }: {
+  children: ReactNode; storageKey: string | null; serverRemembered: string | null; orgId: string | null; projects: ProjectSummary[]; summaryLoading: boolean
 }) {
   const pathname = usePathname()
   const params = useSearchParams()
   const router = useRouter()
-  const remembered = useRememberedProject(storageKey)
+  const remembered = useRememberedProject(storageKey, serverRemembered)
   const projects = allProjects.filter((project) => !project.archived && project.projectType !== "ticket_access")
   const requested = projectInPath(pathname) ?? params.get("project")
   const { project, unavailable } = resolveProjectSelection(projects, requested, remembered ?? null)
-  const loading = Boolean(orgId) && (!storageKey || (requested === null && remembered === undefined) || (summaryLoading && !project))
+  const loading = Boolean(orgId) && (!storageKey || (requested === null && remembered === undefined && projects.length > 1) || (summaryLoading && !project))
 
   useEffect(() => {
-    if (loading || !project || !storageKey) return
+    if (loading || !project || !storageKey || !orgId) return
+    rememberOnServer(orgId, project.id)
     if (remembered !== project.id) rememberProject(storageKey, project.id)
     // Canonical URLs make reload, browser history and copied links show the same project.
     if (isProjectView(pathname) && params.get("project") !== project.id) {
       window.history.replaceState(null, "", withProject(`${pathname}${params.size ? `?${params}` : ""}${window.location.hash}`, project.id))
     }
-  }, [loading, project, storageKey, pathname, params, remembered])
+  }, [loading, project, storageKey, orgId, pathname, params, remembered])
 
   const choose = (id: string) => {
     if (!orgId || !projects.some((project) => project.id === id)) return
@@ -105,7 +112,7 @@ export function OrganisationProjectGate({ children }: { children: ReactNode }) {
   const error = summaryError ?? workspaceError
   if (!isProjectView(pathname)) return children
   if (error) return <div className={dashboard.page}><p className={dashboard.error} role="alert">{error}</p><button className={dashboard.secondary} onClick={() => { refresh(); retry() }}>Try again</button></div>
-  if (loading) return <div className={dashboard.page}><p role="status">Loading projects…</p></div>
+  if (loading) return <PageSkeleton label="Loading projects" />
   if (!project) return (
     <div className={dashboard.page}>
       <header className={dashboard.header}><h1 className={dashboard.title}>{unavailable ? "Project unavailable" : "Choose a project"}</h1></header>

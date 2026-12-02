@@ -9,6 +9,7 @@ import { projectStatus } from "./OrgOverview"
 import { useOrganisationSummary } from "./OrganisationSummaryContext"
 import styles from "./dashboard.module.css"
 import layout from "./org-projects.module.css"
+import { ListSkeleton } from "@/components/admin/Skeletons"
 
 export function OrgProjects() {
   const { orgId, summary, loading, error, refresh } = useOrganisationSummary()
@@ -143,7 +144,7 @@ export function OrgProjects() {
           ) : null}
         </>
       ) : !error ? (
-        <p className={layout.hint} role="status">Loading projects…</p>
+        <ListSkeleton label="Loading projects" />
       ) : null}
     </div>
   )

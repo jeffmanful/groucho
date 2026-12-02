@@ -1,4 +1,5 @@
 import { Suspense } from "react"
+import { ProjectOverviewSkeleton } from "@/components/admin/Skeletons"
 import { ProjectOverview } from "@/components/admin/dashboard/ProjectOverview"
 import { ProjectOverviewProvider } from "@/components/admin/dashboard/ProjectOverviewContext"
 import { dashboardProject, dashboardProjectOverview } from "@/lib/admin-dashboard-data"
@@ -16,5 +17,5 @@ async function Overview({ params, searchParams }: Props) {
 }
 
 export default function ProjectOverviewPage(props: Props) {
-  return <Suspense fallback={<p role="status">Loading project overview…</p>}><Overview {...props} /></Suspense>
+  return <Suspense fallback={<ProjectOverviewSkeleton />}><Overview {...props} /></Suspense>
 }

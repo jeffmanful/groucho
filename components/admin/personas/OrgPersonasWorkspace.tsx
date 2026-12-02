@@ -5,6 +5,7 @@ import Link from "next/link"
 import { Badge } from "@/components/arc/badge/badge"
 import { Button } from "@/components/arc/button/button"
 import styles from "./org-personas.module.css"
+import { keepLoaded, lastLoaded } from "@/lib/admin-client-cache"
 
 type CloneStatus = {
   state: "not_a_clone" | "up_to_date" | "update_available" | "source_removed"
@@ -83,7 +84,12 @@ function displayValue(value: unknown): string {
 
 export function OrgPersonasWorkspace({ orgId }: { orgId: string }) {
   const [token, setToken] = useState(0)
-  const [list, setList] = useState<{ key: string; data?: ListResponse; error?: string } | null>(null)
+  const listUrl = `/api/admin/organisations/${orgId}/personas`
+  // Opened again in this tab, the list shows what it last loaded while it checks for changes.
+  const [list, setList] = useState<{ key: string; data?: ListResponse; error?: string } | null>(() => {
+    const data = lastLoaded<ListResponse>(listUrl)
+    return data ? { key: "", data } : null
+  })
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [detail, setDetail] = useState<{ key: string; data?: DetailResponse; error?: string } | null>(null)
   const [orgName, setOrgName] = useState("")
@@ -108,8 +114,9 @@ export function OrgPersonasWorkspace({ orgId }: { orgId: string }) {
 
   useEffect(() => {
     let cancelled = false
-    fetch(`/api/admin/organisations/${orgId}/personas`, { credentials: "same-origin", cache: "no-store" })
+    fetch(listUrl, { credentials: "same-origin", cache: "no-store" })
       .then((response) => readJson<ListResponse>(response))
+      .then(keepLoaded(listUrl))
       .then((data) => {
         if (!cancelled) setList({ key: listKey, data })
       })
@@ -119,7 +126,7 @@ export function OrgPersonasWorkspace({ orgId }: { orgId: string }) {
     return () => {
       cancelled = true
     }
-  }, [orgId, listKey])
+  }, [orgId, listKey, listUrl])
 
   useEffect(() => {
     if (!detailKey || !selectedId) return

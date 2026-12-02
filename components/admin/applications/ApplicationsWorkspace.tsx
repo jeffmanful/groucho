@@ -32,6 +32,7 @@ import {
 } from "@/lib/applications-source"
 import { DEMO_PROJECT, demoSource } from "@/lib/demo-applications"
 import styles from "./applications-workspace.module.css"
+import { ListSkeleton } from "@/components/admin/Skeletons"
 
 const PROJECT_KEY = "groucho_applications_project"
 
@@ -442,7 +443,7 @@ function ApplicationsWorkspaceContent({ organisationId, initial }: WorkspaceProp
           <div className={styles.listHeader} aria-hidden="true">
             <span>Applicant</span><span>Submitted</span><span>Suitability</span><span>Recommendation</span><span>Status</span>
           </div>
-          {!page && loading ? <p className={styles.empty}>Loading applications…</p> : null}
+          {!page && loading ? <div className={styles.empty}><ListSkeleton label="Loading applications" /></div> : null}
           {page && page.applications.length === 0 ? (
             <div className={styles.empty}>
               <p>{filtersActive ? "No applications match these filters." : filters.queue === "ready_for_review" ? "No applications ready for review." : filters.queue === "all" ? "No applications yet." : `No applications in “${QUEUE_LABEL[filters.queue]}”.`}</p>
@@ -572,7 +573,7 @@ function ApplicationsWorkspaceContent({ organisationId, initial }: WorkspaceProp
                   <ReviewerReportView report={detail?.reviewerReport ?? null} sessionStatus={selected.status} loading={detailLoading} />
                 ) : null}
                 {view === "conversation" ? (
-                  detailLoading ? <p className={styles.muted}>Loading conversation…</p> : (
+                  detailLoading ? <ListSkeleton label="Loading conversation" /> : (
                     <ol className={styles.transcript}>
                       {(detail?.messages ?? []).map((message) => (
                         <li key={message.id} className={message.role === "user" ? styles.applicantMessage : styles.grouchoMessage}>

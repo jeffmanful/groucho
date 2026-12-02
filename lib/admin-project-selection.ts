@@ -3,6 +3,11 @@ export function projectStorageKey(actor: string, organisationId: string): string
   return `groucho_project:${encodeURIComponent(actor)}:${encodeURIComponent(organisationId)}`
 }
 
+/** The same selection in a cookie, so the server can render the remembered project on the first response. */
+export function projectCookieName(organisationId: string): string {
+  return `groucho_project_${organisationId.replace(/[^A-Za-z0-9_-]/g, "")}`
+}
+
 export function projectInPath(pathname: string): string | null {
   const match = /\/applications\/([^/]+)\/[^/]+|\/projects\/([^/]+)/.exec(pathname)
   const id = match?.[1] ?? match?.[2]

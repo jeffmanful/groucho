@@ -3,6 +3,7 @@ import { redirect } from "next/navigation"
 import { AdminFeedbackProvider } from "@/components/admin/AdminFeedback"
 import { AdminRootShell } from "@/components/admin/AdminShell"
 import { AdminWorkspaceProvider } from "@/components/admin/AdminWorkspace"
+import { ShellSkeleton } from "@/components/admin/Skeletons"
 import { dashboardActor, dashboardNavigation } from "@/lib/admin-dashboard-data"
 
 async function AdminData({ children }: { children: ReactNode }) {
@@ -19,5 +20,5 @@ async function AdminData({ children }: { children: ReactNode }) {
 }
 
 export default function AdminLayout({ children }: { children: ReactNode }) {
-  return <Suspense fallback={<p role="status">Loading dashboard…</p>}><AdminData>{children}</AdminData></Suspense>
+  return <Suspense fallback={<ShellSkeleton />}><AdminData>{children}</AdminData></Suspense>
 }

@@ -7,6 +7,8 @@ import {
   isDemoTesterEmail,
   verifyDemoToken,
 } from "@/lib/colors-demo-token"
+import { METHOD_HEADER } from "@/lib/admin-cache-header"
+import { ACTOR_HEADER, signActor, type SignedActor } from "@/lib/admin-actor-header"
 
 const PUBLIC_PATHS = [
   "/login",
@@ -45,6 +47,15 @@ function getRequestIdFromHeaders(headers: Headers): string | undefined {
   const correlationId = headers.get("x-correlation-id")?.trim()
   if (correlationId) return correlationId
   return undefined
+}
+
+/** Passes on who is signed in, so the page or route does not have to check again, and whether this is a change or a read.
+    Both values are written here from the real request, replacing anything the browser sent under those names. */
+async function nextAsActor(req: NextRequest, actor: SignedActor, secret: string): Promise<NextResponse> {
+  const requestHeaders = new Headers(req.headers)
+  requestHeaders.set(METHOD_HEADER, req.method)
+  requestHeaders.set(ACTOR_HEADER, await signActor(actor, secret))
+  return NextResponse.next({ request: { headers: requestHeaders } })
 }
 
 function nextWithRequestId(req: NextRequest): NextResponse {
@@ -164,14 +175,15 @@ export async function proxy(req: NextRequest) {
       isAllowedPlatformEmail(email) &&
       (await legacyPlatformEnabled(email))
     ) {
-      return NextResponse.next()
+      return nextAsActor(req, { kind: "platform", email }, secret)
     }
   }
 
-  const res = NextResponse.next({ request: { headers: req.headers } })
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL || ""
   const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
   if (url && anon) {
+    // A refreshed session is written to the response once we know the request may continue.
+    const refreshed: { name: string; value: string; options: CookieOptions }[] = []
     const supabase = createServerClient(url, anon, {
       cookies: {
         getAll() {
@@ -184,9 +196,7 @@ export async function proxy(req: NextRequest) {
             options: CookieOptions
           }[],
         ) {
-          cookiesToSet.forEach(({ name, value, options }) =>
-            res.cookies.set(name, value, options),
-          )
+          refreshed.push(...cookiesToSet)
         },
       },
     })
@@ -195,8 +205,13 @@ export async function proxy(req: NextRequest) {
       data: { user },
     } = await auth.getUser()
     if (user) {
-      if (await dashboardAccess(user)) return res
-      return authFailure(req, true)
+      const access = await dashboardAccess(user)
+      if (!access) return authFailure(req, true)
+      const res = await nextAsActor(req, access === "platform"
+        ? { kind: "platform", email: user.email! }
+        : { kind: "member", userId: user.id, email: user.email! }, secret)
+      refreshed.forEach(({ name, value, options }) => res.cookies.set(name, value, options))
+      return res
     }
   }
 

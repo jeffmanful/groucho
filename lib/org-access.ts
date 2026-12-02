@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 import type { AdminActor } from "@/lib/admin-actor"
+import { forgetDashboardOnChange } from "@/lib/admin-cache"
 import { supabase } from "@/lib/supabase"
 
 export type OrgRole = "owner" | "admin" | "member"
@@ -42,9 +43,8 @@ export async function requireOrgMember(
   actor: AdminActor,
   orgId: string,
 ): Promise<NextResponse | null> {
-  if (actor.kind === "platform") return null
-  const role = await fetchOrgRole(actor.userId, orgId)
-  if (!roleAtLeast(role, "member")) return forbidden()
+  if (actor.kind !== "platform" && !roleAtLeast(await fetchOrgRole(actor.userId, orgId), "member")) return forbidden()
+  await forgetDashboardOnChange(orgId)
   return null
 }
 
@@ -52,9 +52,8 @@ export async function requireOrgAdmin(
   actor: AdminActor,
   orgId: string,
 ): Promise<NextResponse | null> {
-  if (actor.kind === "platform") return null
-  const role = await fetchOrgRole(actor.userId, orgId)
-  if (!roleAtLeast(role, "admin")) return forbidden()
+  if (actor.kind !== "platform" && !roleAtLeast(await fetchOrgRole(actor.userId, orgId), "admin")) return forbidden()
+  await forgetDashboardOnChange(orgId)
   return null
 }
 
@@ -62,14 +61,14 @@ export async function requireOrgOwner(
   actor: AdminActor,
   orgId: string,
 ): Promise<NextResponse | null> {
-  if (actor.kind === "platform") return null
-  const role = await fetchOrgRole(actor.userId, orgId)
-  if (!roleAtLeast(role, "owner")) return forbidden()
+  if (actor.kind !== "platform" && !roleAtLeast(await fetchOrgRole(actor.userId, orgId), "owner")) return forbidden()
+  await forgetDashboardOnChange(orgId)
   return null
 }
 
 export async function requirePlatform(actor: AdminActor): Promise<NextResponse | null> {
   if (actor.kind !== "platform") return platformOnly()
+  await forgetDashboardOnChange()
   return null
 }
 

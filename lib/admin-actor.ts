@@ -2,7 +2,8 @@ import {
   legacyPlatformEnabled,
 } from "@/lib/platform-admin-access"
 import { dashboardAccess } from "@/lib/dashboard-access"
-import { cookies } from "next/headers"
+import { cookies, headers } from "next/headers"
+import { ACTOR_HEADER, readSignedActor } from "@/lib/admin-actor-header"
 import { verifyPeAuthEmail, isAllowedPlatformEmail } from "@/lib/pe-auth"
 import {
   createSupabaseServerClient,
@@ -18,9 +19,13 @@ export type AdminActor =
  * Supabase identities require an existing membership or an active platform grant.
  */
 export async function resolveAdminActor(): Promise<AdminActor | null> {
+  const secret = process.env.AUTH_SECRET
+  // The proxy runs the checks below before a dashboard request gets here, and signs its answer.
+  const vouched = await readSignedActor((await headers()).get(ACTOR_HEADER), secret)
+  if (vouched) return vouched
+
   const cookieStore = await cookies()
   const token = cookieStore.get("pe_auth")?.value
-  const secret = process.env.AUTH_SECRET
   if (token && secret) {
     const email = await verifyPeAuthEmail(token, secret)
     if (

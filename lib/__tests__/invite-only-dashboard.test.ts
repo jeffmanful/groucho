@@ -43,7 +43,7 @@ vi.mock("@/lib/supabase-server", () => ({
   createSupabaseServerClient: async () => ({ auth: state.auth }),
 }))
 vi.mock("@supabase/ssr", () => ({ createServerClient: () => ({ auth: state.auth }) }))
-vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }))
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }), headers: async () => new Headers() }))
 vi.mock("@/lib/rate-limit", () => ({ checkRateLimit: () => ({ ok: true }) }))
 
 import { dashboardAccess, canSignInToDashboard } from "@/lib/dashboard-access"

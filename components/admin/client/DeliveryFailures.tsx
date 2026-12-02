@@ -6,24 +6,31 @@ import type { NeedsYouDelivery } from "@/lib/needs-you"
 import { durationSince } from "@/lib/relative-time"
 import dashboard from "../dashboard/dashboard.module.css"
 import styles from "./client.module.css"
+import { ListSkeleton } from "@/components/admin/Skeletons"
+import { keepLoaded, lastLoaded } from "@/lib/admin-client-cache"
 
 type Delivery = Omit<NeedsYouDelivery, "projectName">
 
 function useDeliveryFailures(orgId: string, projectId: string, token: number, enabled = true) {
-  const [state, setState] = useState<{ key: string; deliveries?: Delivery[]; error?: string } | null>(null)
+  const url = `/api/admin/organisations/${orgId}/projects/${projectId}/delivery-failures`
   const key = `${orgId}:${projectId}:${token}`
+  // Opened again in this tab, the list shows what it last loaded while it checks for changes.
+  const [state, setState] = useState<{ key: string; deliveries?: Delivery[]; error?: string } | null>(() => {
+    const deliveries = lastLoaded<Delivery[]>(url)
+    return deliveries ? { key, deliveries } : null
+  })
   useEffect(() => {
     if (!enabled) return
     const controller = new AbortController()
-    fetch(`/api/admin/organisations/${orgId}/projects/${projectId}/delivery-failures`, { cache: "no-store", signal: controller.signal })
+    fetch(url, { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
         const body = await response.json().catch(() => ({}))
         if (!response.ok) throw new Error(body.error ?? "Delivery failures could not be loaded.")
-        if (!controller.signal.aborted) setState({ key, deliveries: body.deliveries ?? [] })
+        if (!controller.signal.aborted) setState({ key, deliveries: keepLoaded<Delivery[]>(url)(body.deliveries ?? []) })
       })
       .catch((error: Error) => { if (!controller.signal.aborted) setState({ key, error: error.message }) })
     return () => controller.abort()
-  }, [orgId, projectId, key, enabled])
+  }, [orgId, projectId, key, enabled, url])
   return state?.key === key ? state : null
 }
 
@@ -64,7 +71,7 @@ export function DeliveryFailures({ orgId, projectId, canManage }: { orgId: strin
       </div>
       {notice ? <p className={dashboard.notice} role="status">{notice}</p> : null}
       {state?.error ? <p className={dashboard.error} role="alert">{state.error}</p> : null}
-      {!state ? <p className={styles.muted} role="status">Loading deliveries…</p> : null}
+      {!state ? <ListSkeleton label="Loading deliveries" rows={3} /> : null}
       {state?.deliveries?.length === 0 ? <p className={styles.muted}>No failed deliveries in the last 30 days.</p> : null}
       {state?.deliveries?.length ? <div className={styles.panel}>
         {state.deliveries.map((delivery) => <div className={styles.item} key={delivery.id}>

@@ -1,4 +1,5 @@
 import { Suspense } from "react"
+import { ApplicationsSkeleton } from "@/components/admin/Skeletons"
 import { ApplicationsWorkspace } from "@/components/admin/applications/ApplicationsWorkspace"
 import { ProjectOverviewProvider } from "@/components/admin/dashboard/ProjectOverviewContext"
 import { buildAdminApplicationsPage } from "@/lib/admin-applications-page"
@@ -40,5 +41,5 @@ async function Applications({ params, searchParams }: Props) {
 }
 
 export default function OrganisationApplicationsPage(props: Props) {
-  return <Suspense fallback={<p role="status">Loading applications…</p>}><Applications {...props} /></Suspense>
+  return <Suspense fallback={<ApplicationsSkeleton />}><Applications {...props} /></Suspense>
 }

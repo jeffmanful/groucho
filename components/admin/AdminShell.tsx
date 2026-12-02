@@ -30,24 +30,30 @@ import { OrganisationProjectProvider, OrganisationProjectGate, OrganisationProje
 import type { OrganisationSummary } from "@/lib/organisation-summary"
 import styles from "@/components/admin/admin-workspace.module.css"
 import { ThemeToggle, useThemePreference } from "@/components/admin/ThemeToggle"
+import { ShellSkeleton } from "@/components/admin/Skeletons"
+import { clearLoaded } from "@/lib/admin-client-cache"
 
 export function AdminRootShell({ children }: { children: ReactNode }) {
   const pathname = usePathname()
+  const { data } = useAdminWorkspace()
   // Organisation routes provide their own shell with server-loaded organisation data.
   if (/^\/admin\/organisations\/[^/]+/.test(pathname)) return children
+  // A member of one organisation is sent straight to it, so the directory's navigation would only flash past.
+  if (pathname === "/admin" && data && !data.actor.isPlatform && data.organisations.length === 1) return <ShellSkeleton>{children}</ShellSkeleton>
   return <WorkspaceShell orgId={null}>{children}</WorkspaceShell>
 }
 
-export function AdminOrganisationShell({ children, orgId, summary, error }: {
+export function AdminOrganisationShell({ children, orgId, summary, error, rememberedProject }: {
   children: ReactNode
   orgId: string
   summary: OrganisationSummary | null
   error: string | null
+  rememberedProject: string | null
 }) {
   return (
     <OrganisationSummaryProvider key={orgId} orgId={orgId} initialSummary={summary} initialError={error}>
-      <Suspense fallback={<p role="status">Loading dashboard…</p>}>
-        <OrganisationProjectProvider>
+      <Suspense fallback={<ShellSkeleton />}>
+        <OrganisationProjectProvider remembered={rememberedProject}>
           <WorkspaceShell orgId={orgId}>{children}</WorkspaceShell>
         </OrganisationProjectProvider>
       </Suspense>
@@ -232,6 +238,7 @@ function WorkspaceShell({ children, orgId }: { children: React.ReactNode; orgId:
     try {
       const response = await fetch("/api/auth/logout", { method: "POST" })
       if (!response.ok) throw new Error("Sign out failed. Please try again.")
+      clearLoaded()
       router.push("/login")
       router.refresh()
     } catch {

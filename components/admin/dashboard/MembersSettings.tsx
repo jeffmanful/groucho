@@ -7,6 +7,7 @@ import { useAdminWorkspace } from "@/components/admin/AdminWorkspace"
 import type { OrgRole } from "@/lib/org-access"
 import { useOrganisationSummary } from "./OrganisationSummaryContext"
 import styles from "./dashboard.module.css"
+import { keepLoaded, lastLoaded } from "@/lib/admin-client-cache"
 
 type Member = {
   id: string
@@ -466,7 +467,13 @@ export function MembersSettings() {
   const { orgId, summary } = useOrganisationSummary()
   const [tab, setTab] = useState<"members" | "general">("members")
   const [token, setToken] = useState(0)
-  const [data, setData] = useState<{ key: string; members?: Member[]; invitations?: Invitation[]; error?: string } | null>(null)
+  const membersUrl = `/api/admin/organisations/${orgId}/members`
+  const invitationsUrl = `/api/admin/organisations/${orgId}/invitations`
+  // Opened again in this tab, the page shows what it last loaded while it checks for changes.
+  const [data, setData] = useState<{ key: string; members?: Member[]; invitations?: Invitation[]; error?: string } | null>(() => {
+    const members = lastLoaded<Member[]>(membersUrl), invitations = lastLoaded<Invitation[]>(invitationsUrl)
+    return members && invitations ? { key: `${orgId}|0`, members, invitations } : null
+  })
   const [inviteDialog, setInviteDialog] = useState<{ orgId: string; invitationId: string | null } | null>(null)
   const currentInviteDialog = inviteDialog?.orgId === orgId ? inviteDialog : null
   const [notice, setNotice] = useState<{ error: boolean; text: string } | null>(null)
@@ -476,8 +483,8 @@ export function MembersSettings() {
     if (!orgId) return
     let cancelled = false
     Promise.all([
-      fetch(`/api/admin/organisations/${orgId}/members`, { cache: "no-store" }).then((response) => readJson<Member[]>(response, "Members could not be loaded.")),
-      fetch(`/api/admin/organisations/${orgId}/invitations`, { cache: "no-store" }).then((response) => readJson<Invitation[]>(response, "Invitations could not be loaded.")),
+      fetch(membersUrl, { cache: "no-store" }).then((response) => readJson<Member[]>(response, "Members could not be loaded.")).then(keepLoaded(membersUrl)),
+      fetch(invitationsUrl, { cache: "no-store" }).then((response) => readJson<Invitation[]>(response, "Invitations could not be loaded.")).then(keepLoaded(invitationsUrl)),
     ])
       .then(([members, invitations]) => {
         if (!cancelled) setData({ key, members, invitations })
@@ -488,7 +495,7 @@ export function MembersSettings() {
     return () => {
       cancelled = true
     }
-  }, [orgId, key])
+  }, [orgId, key, membersUrl, invitationsUrl])
 
   const role = summary?.role ?? null
   const isPlatform = role === "platform"

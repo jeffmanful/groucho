@@ -1,5 +1,6 @@
 import { Suspense } from "react"
 import { redirect } from "next/navigation"
+import { OrganisationsSkeleton } from "@/components/admin/Skeletons"
 import { OrganisationsHome } from "@/components/admin/dashboard/OrganisationsHome"
 import { dashboardActor } from "@/lib/admin-dashboard-data"
 import { buildOrganisationSummaries } from "@/lib/organisation-summary"
@@ -18,5 +19,5 @@ async function Organisations() {
 }
 
 export default function AdminHomePage() {
-  return <Suspense fallback={<p role="status">Loading organisations…</p>}><Organisations /></Suspense>
+  return <Suspense fallback={<OrganisationsSkeleton />}><Organisations /></Suspense>
 }
