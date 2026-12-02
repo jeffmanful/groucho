@@ -4,9 +4,9 @@ import LoginForm from "./login-form"
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; next?: string; demo?: string }>
+  searchParams: Promise<{ error?: string; next?: string; demo?: string; reset?: string }>
 }) {
-  const { error, next, demo } = await searchParams
+  const { error, next, demo, reset } = await searchParams
   const message = !error
     ? ""
     : error === "invitation_required"
@@ -17,6 +17,7 @@ export default async function LoginPage({
   return (
     <LoginForm
       initialError={message}
+      initialNotice={!error && reset === "done" ? "Password updated. Sign in with your new password." : ""}
       nextPath={safeAuthPath(next)}
       demoLogin={demo === "colors"}
     />
