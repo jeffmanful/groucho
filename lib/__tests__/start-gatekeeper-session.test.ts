@@ -157,6 +157,39 @@ describe("startGatekeeperSession", () => {
     expect((state.messages[0].metadata as FakeRow).demo_simulation).toBeUndefined()
   })
 
+  it.each(["artist", "community"] as const)("saves the %s demo audience with email only and shows the authored intro and question", async demoAudience => {
+    const { startGatekeeperSession } = await import("@/lib/start-gatekeeper-session")
+    const { DEFAULT_SIGNAL_CONVERSATION, projectConversationSettings } = await import("@/lib/project-conversation-config")
+    const { normalizeProjectSettings } = await import("@/lib/project-settings")
+    const settings = normalizeProjectSettings(projectConversationSettings({
+      ...DEFAULT_SIGNAL_CONVERSATION, intent: "Understand Forum participation", applicationReview: "colors_forum",
+      openingMessage: "The Forum is a place to discover music together.",
+      openingQuestion: "What drew you here?",
+    }))
+    const response = await startGatekeeperSession({
+      sessionId: "authored-demo", applicantIdentity: { email: "guest@example.test" },
+      demoSession: true, demoAudience, sharedDemoPreview: true,
+      projectSettings: settings, context: { organisationId: "org1", projectId: "proj1", apiKeyId: null, settings },
+    })
+    expect(response.status).toBe(200)
+    expect(await response.json()).toMatchObject({ message: "The Forum is a place to discover music together.\n\nWhat drew you here?" })
+    const state = (await import("@/lib/supabase") as unknown as { __state: { sessions: FakeRow[]; messages: FakeRow[] } }).__state
+    expect(state.sessions[0]).toMatchObject({ application_audience: demoAudience, applicant_email: "guest@example.test" })
+    expect(state.sessions[0].applicant_details).toBeUndefined()
+    expect(state.messages[0].metadata).toMatchObject({ colors_demo_session: true })
+  })
+
+  it("opens a default artist demo with an artist question even without an artist profile", async () => {
+    const { startGatekeeperSession } = await import("@/lib/start-gatekeeper-session")
+    const { ARTIST_APPLICATION_OPENING } = await import("@/lib/artist-application")
+    const response = await startGatekeeperSession({
+      sessionId: "artist-demo", applicantIdentity: { email: "guest@example.test" },
+      demoSession: true, demoAudience: "artist", projectSettings,
+      context: { organisationId: "org1", projectId: "proj1", apiKeyId: null, settings: projectSettings },
+    })
+    expect(await response.json()).toMatchObject({ message: ARTIST_APPLICATION_OPENING })
+  })
+
   it("rejects ticket-access demo projects without creating live sessions", async () => {
     const { startGatekeeperSession } = await import("@/lib/start-gatekeeper-session")
     const settings = { ...projectSettings, projectType: "ticket_access" as const }

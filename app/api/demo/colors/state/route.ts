@@ -27,6 +27,7 @@ export async function GET(req: NextRequest) {
     status: session.status,
     applicantEmail: session.applicant_email,
     applicant: applicantIdentityFromRow(session),
+    socialsSaved: Array.isArray(session.applicant_details?.demoSocialLinks) && session.applicant_details.demoSocialLinks.length > 0,
     message: lastAssistant?.content ?? null,
     ui: metadata.ui ?? null,
   })

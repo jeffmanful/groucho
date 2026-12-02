@@ -25,9 +25,6 @@ export async function POST(req: NextRequest) {
   if (!applicant.ok || !applicant.value) {
     return NextResponse.json({ error: !applicant.ok ? applicant.error : "Applicant email is required" }, { status: 400 })
   }
-  if (access.link && Boolean(applicant.value.artist) !== (access.link.variant === "artist")) {
-    return NextResponse.json({ error: "This link is for a different demo walkthrough." }, { status: 400 })
-  }
   const interactionAnswer = body?.interactionAnswer === undefined
     ? undefined
     : normaliseMediaChoiceAnswer(body.interactionAnswer)
@@ -66,7 +63,7 @@ export async function POST(req: NextRequest) {
         // Demo sessions use the real Forum project, so its webhooks and decision policy stay out of it.
         runCompletion: false,
       }
-      const isAuthoredDemo = access.link && typeof metadata.conversation_profile === "string" &&
+      const isAuthoredDemo = typeof metadata.conversation_profile === "string" &&
         metadata.conversation_profile.startsWith("project:")
       const respond = isAuthoredDemo ? postDemoConversation : postColorsThinConversation
       // Streaming is opt-in by Accept header; the final event carries the same body and status.

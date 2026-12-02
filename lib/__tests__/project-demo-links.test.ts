@@ -98,25 +98,27 @@ describe("project demo guest access", () => {
     expect(await loadDemoLink(signed)).toBeNull()
   })
 
-  it("opens the selected COLORS project as an isolated run and rejects the wrong walkthrough", async () => {
+  it("starts the selected artist walkthrough as an isolated email-only run", async () => {
     stubDemo()
-    const request = (artist?: object) => new NextRequest("https://example.test/api/demo/colors/start", {
+    const request = (details?: object) => new NextRequest("https://example.test/api/demo/colors/start", {
       method: "POST", headers: { [DEMO_LINK_HEADER]: token() },
       body: JSON.stringify({
         projectId: "ignored", sessionId: browserId,
-        applicant: { email: "guest@example.test", name: "Sample Guest", artist },
+        audience: "community",
+        applicant: { email: "guest@example.test", ...(details ? { name: "Sample Guest", details } : {}) },
       }),
     })
-    expect((await startColorsDemo(request())).status).toBe(400)
+    expect((await startColorsDemo(request({ city: "London", age: 25, socialLinks: [], musicLinks: [] }))).status).toBe(400)
     expect(mocks.start).not.toHaveBeenCalled()
-    const response = await startColorsDemo(request({ city: "London", age: 25, socialLinks: [], musicLinks: [] }))
+    const response = await startColorsDemo(request())
     expect(response.status).toBe(200)
     expect(response.headers.get("set-cookie")).toBeNull()
     const sessionId = sharedColorsSessionId(linkId, browserId)
     expect(sessionId).not.toBe(browserId)
     expect(sessionId).not.toBe(sharedColorsSessionId(projectId, browserId))
     expect(mocks.start).toHaveBeenCalledWith(expect.objectContaining({
-      sessionId, demoSession: true, sharedDemoPreview: true,
+      sessionId, demoSession: true, sharedDemoPreview: true, demoAudience: "artist",
+      applicantIdentity: { email: "guest@example.test" },
       context: expect.objectContaining({ projectId, organisationId }),
       projectSettings: expect.objectContaining({
         raw: expect.objectContaining({ application_invitation_required: false }),

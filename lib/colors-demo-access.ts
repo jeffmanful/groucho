@@ -1,4 +1,5 @@
 import { contextFromIds, type ProjectContext } from "@/lib/project-resolution"
+import { readProjectConversation } from "@/lib/project-conversation-config"
 import { supabase } from "@/lib/supabase"
 
 export async function colorsDemoProject(): Promise<{
@@ -10,6 +11,7 @@ export async function colorsDemoProject(): Promise<{
     organisationName: string
     projectType: "gatekeeper"
     applicationOpeningMessage: string
+    hasAuthoredIntro: boolean
   }
 } | null> {
   const { data: organisation, error: organisationError } = await supabase
@@ -36,6 +38,7 @@ export async function colorsDemoProject(): Promise<{
       organisationName: organisation.name,
       projectType: "gatekeeper",
       applicationOpeningMessage: context.settings.applicationExperience.opening_message,
+      hasAuthoredIntro: Boolean(readProjectConversation(context.settings.raw)?.openingMessage),
     },
   }
 }

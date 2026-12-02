@@ -52,6 +52,10 @@ function parseLinks(raw: unknown, field: string): string[] {
   }))]
 }
 
+export function parseApplicantSocialLinks(raw: unknown): string[] {
+  return parseLinks(raw, "Social links")
+}
+
 export function parseApplicantDetails(raw: unknown): ApplicantDetails {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
     throw new Error("Applicant details must be an object")
@@ -71,7 +75,7 @@ export function parseApplicantDetails(raw: unknown): ApplicantDetails {
     city,
     age: value.age,
     ...(artistName ? { artistName } : {}),
-    socialLinks: parseLinks(value.socialLinks, "Social links"),
+    socialLinks: parseApplicantSocialLinks(value.socialLinks),
     musicLinks: parseLinks(value.musicLinks, "Music streaming links"),
   }
 }

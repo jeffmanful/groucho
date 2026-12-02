@@ -76,12 +76,13 @@ export async function loadSharedColorsDemo(token: string) {
   if (!link || link.variant === "conversation") return null
   const { project, organisation } = link
   const settings = normalizeProjectSettings({ ...project.settings, application_invitation_required: false })
-  return { ...link, colors: {
+  return { ...link, variant: link.variant, colors: {
     context: { organisationId: project.organisation_id, projectId: project.id, apiKeyId: null, settings },
     option: {
       id: project.id, name: project.name, slug: project.slug, organisationName: organisation.name,
       projectType: "gatekeeper" as const,
       applicationOpeningMessage: link.config?.openingQuestion || settings.applicationExperience.opening_message,
+      hasAuthoredIntro: Boolean(link.config?.openingMessage),
     },
   } }
 }
