@@ -1,16 +1,19 @@
 "use client"
 
 import { safeAuthPath, safeDemoPath } from "@/lib/auth-redirect"
+import { passwordFlowPath } from "@/lib/password-recovery"
 import Link from "next/link"
 import { useEffect, useRef, useState } from "react"
 import styles from "./login.module.css"
 
 export default function LoginForm({
   initialError,
+  initialNotice = "",
   nextPath,
   demoLogin = false,
 }: {
   initialError: string
+  initialNotice?: string
   nextPath: string
   demoLogin?: boolean
 }) {
@@ -18,6 +21,7 @@ export default function LoginForm({
   const [password, setPassword] = useState("")
   const [showPassword, setShowPassword] = useState(false)
   const [error, setError] = useState(initialError)
+  const [notice, setNotice] = useState(initialNotice)
   const [loading, setLoading] = useState(false)
   const [rejected, setRejected] = useState(false)
   const passwordRef = useRef<HTMLInputElement>(null)
@@ -25,6 +29,7 @@ export default function LoginForm({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
     setError("")
+    setNotice("")
     setRejected(false)
     setLoading(true)
 
@@ -119,6 +124,8 @@ export default function LoginForm({
                 </svg>
                 <span>{error}</span>
               </div>
+            ) : notice ? (
+              <div role="status" className={styles.notice}>{notice}</div>
             ) : null}
             <label className={styles.field}>
               {demoLogin ? "Demo email" : "Email"}
@@ -135,7 +142,12 @@ export default function LoginForm({
               />
             </label>
             <div className={styles.field}>
-              <label htmlFor="login-password">Password</label>
+              <span className={styles.labelRow}>
+                <label htmlFor="login-password">Password</label>
+                {!demoLogin ? (
+                  <Link href={passwordFlowPath("/login/forgot", nextPath, false)}>Forgot password?</Link>
+                ) : null}
+              </span>
               <span className={passwordInvalid ? styles.passwordInvalid : styles.password}>
                 <input
                   id="login-password"
@@ -165,9 +177,15 @@ export default function LoginForm({
 
           <div className={styles.footer}>
             {demoLogin ? (
-              <span>
-                No demo account? <Link href="/demos">Browse the public demos</Link>
-              </span>
+              <>
+                <span>
+                  Platform administrator?{" "}
+                  <Link href={passwordFlowPath("/login/forgot", nextPath, true)}>Reset your password</Link>
+                </span>
+                <span>
+                  No demo account? <Link href="/demos">Browse the public demos</Link>
+                </span>
+              </>
             ) : (
               <>
                 <span>Groucho is invite only. Open the link in your invitation email to get started.</span>
