@@ -16,7 +16,7 @@ import { ERASED_SESSION_CODE, ERASED_SESSION_MESSAGE } from "@/lib/session-priva
 import { resolveActivePersonaId } from "@/lib/persona-resolution"
 import type { ProjectContext } from "@/lib/project-resolution"
 import { touchApiKeyLastUsed } from "@/lib/project-resolution"
-import type { NormalizedProjectSettings } from "@/lib/project-settings"
+import { DEFAULT_APPLICATION_OPENING_MESSAGE, type NormalizedProjectSettings } from "@/lib/project-settings"
 import {
   resolveGatekeeperOpeningInteraction,
   resolveGatekeeperOpeningMessage,
@@ -60,6 +60,8 @@ export type StartGatekeeperSessionInput = {
   conversationEngine?: string
   /** Recorded on the opening message so API turns on demo sessions never run completion. */
   demoSession?: boolean
+  /** The demo chooses a walkthrough without collecting a full applicant profile. */
+  demoAudience?: "artist" | "community"
   /** Server-authorised preview snapshot, kept out of application reporting. */
   personaPreview?: { actor: string; id: string; name: string; version: number; prompt: string }
   sharedDemoPreview?: boolean
@@ -130,10 +132,14 @@ export async function startGatekeeperSession(
     input.openingMessage,
     projectSettings.applicationExperience.opening_message,
   )
-  const openingMessage = demoProfile?.opening ?? (applicantIdentity?.artist ? ARTIST_APPLICATION_OPENING : applicationOpeningMessageForSignals(
-    configuredOpeningMessage,
-    openingSignals,
-  ))
+  const artistWalkthrough = input.demoAudience ? input.demoAudience === "artist" : Boolean(applicantIdentity?.artist)
+  const openingMessage = (input.demoAudience === "artist" && !projectConversation)
+    ? ARTIST_APPLICATION_OPENING
+    : demoProfile?.opening ?? (artistWalkthrough
+      ? ARTIST_APPLICATION_OPENING
+      : input.demoAudience && configuredOpeningMessage !== DEFAULT_APPLICATION_OPENING_MESSAGE
+        ? configuredOpeningMessage
+        : applicationOpeningMessageForSignals(configuredOpeningMessage, openingSignals))
   const configuredOpeningInteraction = resolveGatekeeperOpeningInteraction(
     input.openingInteraction,
     projectSettings.applicationExperience.opening_interaction,
@@ -141,7 +147,7 @@ export async function startGatekeeperSession(
   const demoOpeningChoice = demoProfile?.openingChoice ? demoProfile.choices[demoProfile.openingChoice] : undefined
   const openingInteraction = demoProfile
     ? { ...DEFAULT_INTERACTION_SPEC, ...(demoOpeningChoice ? { inputType: demoOpeningChoice.inputType ?? "singleSelect" as const, options: [...demoOpeningChoice.options] } : {}) }
-    : applicantIdentity?.artist
+    : artistWalkthrough
     ? { ...DEFAULT_INTERACTION_SPEC, inputType: "text" as const }
     : isColorsForumSignalSet(openingSignals) &&
     configuredOpeningInteraction.inputType !== "mediaChoice"
@@ -233,6 +239,7 @@ export async function startGatekeeperSession(
       organisation_id: organisationId,
       project_id: projectId,
       ...applicantIdentityPayload(applicantIdentity),
+      ...(input.demoAudience ? { application_audience: input.demoAudience } : {}),
       ...(isolatedPreview ? { profile: { persona_preview: isolatedPreview } } : {}),
     })
     .select("id")

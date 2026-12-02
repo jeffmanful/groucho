@@ -22,7 +22,9 @@ export async function POST(req: NextRequest) {
   if (!applicant.ok || !applicant.value) {
     return NextResponse.json({ error: !applicant.ok ? applicant.error : "Applicant email is required" }, { status: 400 })
   }
-  if (link && Boolean(applicant.value.artist) !== (link.variant === "artist")) {
+  const demoAudience = link?.variant ?? (body?.audience === "artist" || applicant.value.artist ? "artist" : "community")
+  if ((applicant.value.artist && demoAudience !== "artist") ||
+      (applicant.value.details && demoAudience !== "community")) {
     return NextResponse.json({ error: "This link is for a different demo walkthrough." }, { status: 400 })
   }
   const response = await startGatekeeperSession({
@@ -34,6 +36,7 @@ export async function POST(req: NextRequest) {
     // Every COLORS application now runs on the newer conversation engine.
     conversationEngine: COLORS_THIN_PILOT_MARKER,
     demoSession: true,
+    demoAudience,
     sharedDemoPreview: Boolean(link),
   })
   if (!response.ok || !tester) return response

@@ -13,6 +13,13 @@ describe("COLORS thin conversation pilot", () => {
     expect(prompt).not.toContain("This is a general community application")
   })
 
+  it("does not assume the artist demo collected a profile or ask for socials in chat", () => {
+    const prompt = colorsThinConversationPrompt({ objective: "Forum membership", turnCount: 1, mediaCatalog: [], applicationAudience: "artist" })
+    expect(prompt).toContain("artist-focused COLORS Forum application")
+    expect(prompt).toContain("Do not ask for name, city, age, artist name, or social or music links in this conversation")
+    expect(prompt).not.toContain("has already supplied")
+  })
+
   it("recognises shared intake without turning the community interview into an artist application", () => {
     const prompt = colorsThinConversationPrompt({ objective: "Forum membership", turnCount: 1, mediaCatalog: [], hasApplicantDetails: true })
     expect(prompt).toContain("Do not ask for those details again")

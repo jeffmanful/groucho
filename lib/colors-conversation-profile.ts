@@ -1,5 +1,5 @@
 import { AUTHORED_CONVERSATION_PRECEDENCE } from "@/lib/conversation-prompt-precedence"
-import { ARTIST_APPLICATION_CONTEXT, COMMUNITY_APPLICATION_CONTEXT } from "@/lib/artist-application"
+import { artistApplicationContext, COMMUNITY_APPLICATION_CONTEXT } from "@/lib/artist-application"
 import { COLORS_FORUM_PERSONA_PROMPT } from "@/lib/colors-forum-persona"
 import { COLORS_FORUM_MEMBERSHIP_CONTEXT } from "@/lib/colors-forum-membership-brief"
 import { colorsInteractionCatalog } from "@/lib/application-rich-interaction"
@@ -33,7 +33,7 @@ Show warmth through attention, not by endorsing the person as right for the Foru
     : COLORS_FORUM_PERSONA_PROMPT.split("\n\nMake a private advisory judgment for COLORS.")[0]}
 
 Current project objective: ${input.objective}
-${input.applicationAudience === "artist" ? ARTIST_APPLICATION_CONTEXT : input.hasApplicantDetails ? COMMUNITY_APPLICATION_CONTEXT : ""}
+${input.applicationAudience === "artist" ? artistApplicationContext(input.hasApplicantDetails === true) : input.hasApplicantDetails ? COMMUNITY_APPLICATION_CONTEXT : ""}
 
 ${COLORS_FORUM_MEMBERSHIP_CONTEXT}
 

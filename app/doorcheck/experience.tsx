@@ -24,6 +24,7 @@ import {
   MotionConfig,
 } from "motion/react"
 import { TextShimmer } from "@/components/doorcheck/TextShimmer"
+import { DemoSocialLinks } from "@/components/doorcheck/DemoSocialLinks"
 import { MediaChoiceInput } from "@/components/doorcheck/MediaChoiceInput"
 import { RichReferenceCards } from "@/components/doorcheck/RichReferenceCards"
 import { cn } from "@/lib/utils"
@@ -57,6 +58,8 @@ type Message = {
   content: string
   /** Already visible as streamed text, so it should appear without a second entrance. */
   streamed?: boolean
+  /** Only the fresh opening is introduced as such, never a resumed reply or closing. */
+  introduction?: boolean
 }
 
 type PersonaOption = {
@@ -76,6 +79,7 @@ type ProjectOption = {
   environment: "test" | "live" | null
   sessionMode: "live" | "dry-run" | null
   applicationOpeningMessage: string
+  hasAuthoredIntro?: boolean
   welcomeMessage: string | null
 }
 
@@ -235,6 +239,10 @@ const EMAIL_CAPTURE_MESSAGES: Message[] = [
     role: "bot",
     content: APPLICANT_EMAIL_QUESTION,
   },
+]
+
+const DEMO_EMAIL_CAPTURE_MESSAGES: Message[] = [
+  { id: "applicant-email", role: "bot", content: "Enter your email to start the demo." },
 ]
 
 const DEFAULT_GATEKEEPER_UI: GrouchoInteractionUi = {
@@ -1197,7 +1205,8 @@ function ColorsTranscript({
   showSlowResponse,
   streamingReply,
   personaPreview = false,
-  hideIntroCopy = false,
+  demo = false,
+  hasAuthoredIntro = false,
 }: {
   applicantEmail: string
   colorsInteractionPhase: ColorsInteractionPhase
@@ -1206,17 +1215,18 @@ function ColorsTranscript({
   showSlowResponse: boolean
   streamingReply: string | null
   personaPreview?: boolean
-  hideIntroCopy?: boolean
+  demo?: boolean
+  hasAuthoredIntro?: boolean
 }) {
   const firstApplicationMessageId = applicantEmail
-    ? messages.find((message) => message.role === "bot")?.id
+    ? messages.find(message => message.role === "bot")?.id
     : null
 
   return (
     <>
       {messages.map((message) => {
         const isUser = message.role === "user"
-        const isIntroduction = message.id === firstApplicationMessageId
+        const isIntroduction = demo ? message.introduction === true : message.id === firstApplicationMessageId
 
         return (
           <MessageScroller.Item
@@ -1255,7 +1265,7 @@ function ColorsTranscript({
                   />
                 </div>
               ) : null}
-              {isIntroduction && !hideIntroCopy ? (
+              {isIntroduction && !hasAuthoredIntro ? (
                 <div className="colors-chat-intro-copy">
                   <p>
                     The COLORS Forum is a place for our community to discuss,
@@ -1267,17 +1277,18 @@ function ColorsTranscript({
                     together to guide, understand and shape the culture.
                   </p>
                   <p className="colors-chat-intro-expectations">
-                    {personaPreview ? "Try your saved persona in a test conversation. Restart to load your latest saved changes." : <>
-                    It takes about five minutes and there are no right answers.
-                    The COLORS team reads every application.
-                    </>}
+                    {personaPreview
+                      ? "Try your saved persona in a test conversation. Restart to load your latest saved changes."
+                      : demo
+                        ? "This is a demo, not an application. There are no right answers."
+                        : "It takes about five minutes and there are no right answers. The COLORS team reads every application."}
                   </p>
                 </div>
               ) : null}
               <p
                 className={cn(
                   "colors-chat-message-copy",
-                  isIntroduction && "colors-chat-opening-question",
+                  isIntroduction && !hasAuthoredIntro && "colors-chat-opening-question",
                 )}
               >
                 {message.content}
@@ -1362,7 +1373,7 @@ export function DoorCheckExperience({
   const colorsSessionKey = sharedDemo ? `shared-project-demo:${sharedDemo.id}` : personaPreview ? `persona-preview:${personaPreview.storageKey}:${intakeMode}` : intakeMode === "email" ? COLORS_DEMO_SESSION_KEY : `${COLORS_DEMO_SESSION_KEY}:${intakeMode}${intakeMode === "artist" ? ":thin-v1" : ""}`
   const [intakeApplicant, setIntakeApplicant] = useState<ApplicantIdentity | null>(null)
   const supabase = useMemo(() => createDoorcheckSupabase(), [])
-  const [messages, setMessages] = useState<Message[]>(personaPreview ? [] : EMAIL_CAPTURE_MESSAGES)
+  const [messages, setMessages] = useState<Message[]>(personaPreview ? [] : isColorsConversationDemo ? DEMO_EMAIL_CAPTURE_MESSAGES : EMAIL_CAPTURE_MESSAGES)
   const [input, setInput] = useState("")
   const [applicantEmail, setApplicantEmail] = useState(personaPreview ? "persona-preview@example.invalid" : "")
   const [applicantEmailError, setApplicantEmailError] = useState<string | null>(
@@ -1381,6 +1392,10 @@ export function DoorCheckExperience({
   )
   const [stepHint, setStepHint] = useState<string | null>(null)
   const [bootstrapping, setBootstrapping] = useState(false)
+  const [demoProjectError, setDemoProjectError] = useState(false)
+  const [demoProjectAttempt, setDemoProjectAttempt] = useState(0)
+  const [demoStartError, setDemoStartError] = useState<string | null>(null)
+  const [demoSocialsSaved, setDemoSocialsSaved] = useState(false)
   const [interactionUi, setInteractionUi] = useState<GrouchoInteractionUi>(
     DEFAULT_GATEKEEPER_UI,
   )
@@ -1482,6 +1497,7 @@ export function DoorCheckExperience({
         id: crypto.randomUUID(),
         role: "bot",
         content: data.message,
+        introduction: data.resumed !== true,
       },
     ])
     const step = data.currentStep ?? null
@@ -1577,6 +1593,8 @@ export function DoorCheckExperience({
       }).then(async (response) => {
         if (!response.ok) return
         const state = await response.json()
+        if (localStorage.getItem(colorsSessionKey) !== sid) return
+        setDemoSocialsSaved(state.socialsSaved === true)
         if (typeof state.applicantEmail === "string") setApplicantEmail(state.applicantEmail)
         if ((state.applicant?.artist || state.applicant?.details)) setIntakeApplicant(state.applicant)
         if (["passed", "redirected", "rejected", "completed"].includes(state.status)) {
@@ -1590,7 +1608,9 @@ export function DoorCheckExperience({
         } else if (state.status === "active") {
           setMessages([])
         }
-      }).catch(() => {}).finally(() => setSessionId(sid))
+      }).catch(() => {}).finally(() => {
+        if (localStorage.getItem(colorsSessionKey) === sid) setSessionId(sid)
+      })
     })
     return () => window.cancelAnimationFrame(frame)
   }, [isColorsDemo, colorsSessionKey, applicationSessionKey, demoApi, demoFetch])
@@ -1610,10 +1630,13 @@ export function DoorCheckExperience({
 
   useEffect(() => {
     demoFetch(isColorsDemo ? `${demoApi}/project` : "/api/doorcheck/projects")
-      .then((r) => r.json())
+      .then((response) => {
+        if (!response.ok) throw new Error("Project unavailable")
+        return response.json()
+      })
       .then((raw: ProjectOption[] | { project: ProjectOption }) => {
         const data = isColorsDemo && !Array.isArray(raw) ? [raw.project] : raw
-        if (!Array.isArray(data) || !data[0]) return
+        if (!Array.isArray(data) || !data[0]) throw new Error("Project unavailable")
         setProjects(data)
         const saved = localStorage.getItem(PROJECT_KEY)?.trim()
         const savedProject = saved ? data.find((p) => p.id === saved) : null
@@ -1636,8 +1659,8 @@ export function DoorCheckExperience({
           setOpeningMessage(doorcheckOpeningQuestion(pickedProject))
         }
       })
-      .catch(() => {})
-  }, [isColorsDemo, demoApi, demoFetch])
+      .catch(() => { if (isColorsConversationDemo) setDemoProjectError(true) })
+  }, [isColorsDemo, demoApi, demoFetch, demoProjectAttempt, isColorsConversationDemo])
 
   const requestDemoReport = useCallback(async (sid: string, generate = true) => {
     setDemoReportState("loading")
@@ -1714,6 +1737,7 @@ export function DoorCheckExperience({
             personaId: persona,
             ...(personaPreview ? { previewVersion: personaPreview.version } : {}),
             applicant: intakeApplicant ?? { email },
+            ...(isColorsConversationDemo ? { audience: intakeMode === "artist" ? "artist" : "community" } : {}),
             ...(opener?.trim() ? { openingMessage: opener.trim() } : {}),
             ...(openingInteraction
               ? { openingInteraction }
@@ -1760,6 +1784,10 @@ export function DoorCheckExperience({
       } catch (e) {
         const msg =
           e instanceof Error ? e.message : "Something went wrong starting session."
+        if (isColorsConversationDemo) {
+          setDemoStartError(msg)
+          return
+        }
         setMessages([
           {
             id: crypto.randomUUID(),
@@ -1780,7 +1808,7 @@ export function DoorCheckExperience({
         setBootstrapping(false)
       }
     },
-    [commitBootstrapResponse, isColorsDemo, intakeApplicant, demoApi, demoFetch, personaPreview],
+    [commitBootstrapResponse, isColorsDemo, isColorsConversationDemo, intakeApplicant, intakeMode, demoApi, demoFetch, personaPreview],
   )
 
   function applyProjectSelection(projectId: string) {
@@ -1902,6 +1930,7 @@ export function DoorCheckExperience({
       !selectedProjectId ||
       !applicantEmail ||
       bootstrapping ||
+      demoStartError ||
       pendingResume
     ) return
     if (messages.length !== 0) return
@@ -1928,6 +1957,7 @@ export function DoorCheckExperience({
     openingOptionsText,
     messages,
     bootstrapping,
+    demoStartError,
     pendingResume,
   ])
 
@@ -2245,7 +2275,7 @@ export function DoorCheckExperience({
 
   function submitApplicantEmail() {
     const email = input.trim().toLowerCase()
-    if (!EMAIL_RE.test(email)) {
+    if (email.length > 320 || !EMAIL_RE.test(email)) {
       setApplicantEmailError("Enter a valid email address.")
       return
     }
@@ -2254,6 +2284,7 @@ export function DoorCheckExperience({
     localStorage.removeItem(REVIEWER_REPORT_KEY)
     setSessionId(newId)
     setApplicantEmail(email)
+    setDemoStartError(null)
     setApplicantEmailError(null)
     setReviewerReport(null)
     setRevealedQuestionId(null)
@@ -2290,7 +2321,9 @@ export function DoorCheckExperience({
     setQuestionDismissed(false)
     setPendingResume(null)
     setSettingsOpen(false)
-    setMessages(EMAIL_CAPTURE_MESSAGES)
+    setMessages(isColorsConversationDemo ? DEMO_EMAIL_CAPTURE_MESSAGES : EMAIL_CAPTURE_MESSAGES)
+    setDemoSocialsSaved(false)
+    setDemoStartError(null)
     setConcluded(false)
     setDecisionPhase("none")
     setMediaChoiceSelected([])
@@ -2510,7 +2543,21 @@ export function DoorCheckExperience({
     return bits.join(" · ")
   }
 
-  if (intakeMode !== "email" && !applicantEmail) {
+  async function saveDemoSocialLinks(socialLinks: string[]) {
+    const response = await demoFetch(`${demoApi}/contact`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ sessionId, socialLinks }),
+    })
+    if (!response.ok) {
+      const result = await response.json().catch(() => null)
+      throw new Error(result?.error ?? "Couldn’t save your social links. Please retry.")
+    }
+    if (localStorage.getItem(colorsSessionKey) === sessionId) setDemoSocialsSaved(true)
+  }
+
+  if (!isColorsConversationDemo && intakeMode !== "email" && !applicantEmail) {
     return <main className="min-h-dvh bg-black px-6 py-12 text-white" style={sharedDemo ? { minHeight: "calc(100dvh - var(--shared-demo-header-height))" } : undefined}><section className="groucho-root mx-auto w-full">
       {!sharedDemo && <>
         <h1 className="mb-3 text-2xl">{intakeMode === "artist" ? "Apply as an artist" : "Start your application"}</h1>
@@ -2895,7 +2942,8 @@ export function DoorCheckExperience({
             ) : isColorsProject ? (
               <ColorsTranscript
                 personaPreview={Boolean(personaPreview)}
-                hideIntroCopy={isColorsConversationDemo}
+                demo={isColorsConversationDemo}
+                hasAuthoredIntro={isColorsConversationDemo && selectedProject?.hasAuthoredIntro}
                 applicantEmail={applicantEmail}
                 colorsInteractionPhase={colorsInteractionPhase}
                 commitHandoff={commitColorsHandoff}
@@ -3048,6 +3096,23 @@ export function DoorCheckExperience({
               ))
             )}
 
+            {isColorsConversationDemo && applicantEmail && !concluded && messages.length === 0 && !pendingResume && (
+              <MessageScroller.Item messageId="demo-opening-status">
+                {demoStartError || demoProjectError ? (
+                  <div className="space-y-2 text-sm text-white/85">
+                    <p role="alert">{demoStartError ?? "Couldn’t load the demo project."}</p>
+                    <button type="button" className="min-h-11 rounded-lg border border-white/25 px-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white" onClick={() => {
+                      setDemoStartError(null)
+                      if (demoProjectError) {
+                        setDemoProjectError(false)
+                        setDemoProjectAttempt(attempt => attempt + 1)
+                      }
+                    }}>Try again</button>
+                  </div>
+                ) : <p role="status" className="text-sm text-white/75">Loading the project introduction…</p>}
+              </MessageScroller.Item>
+            )}
+
             {showStructuredOptions && interactionUi.options?.length ? (
               <MessageScroller.Item
                 messageId={`options-${currentBotMessage?.id ?? "current"}`}
@@ -3185,6 +3250,12 @@ export function DoorCheckExperience({
                     </motion.div>
                   ) : null}
                 </AnimatePresence>
+              </MessageScroller.Item>
+            )}
+
+            {isColorsConversationDemo && showConclusionActions && sessionId && (
+              <MessageScroller.Item messageId="demo-contact" className="w-full">
+                <DemoSocialLinks key={sessionId} saved={demoSocialsSaved} save={saveDemoSocialLinks} />
               </MessageScroller.Item>
             )}
 
@@ -3459,6 +3530,7 @@ export function DoorCheckExperience({
                 ) : (
                   <input
                     type="email"
+                    maxLength={320}
                     value={input}
                     onChange={(event) => {
                       setApplicantEmailError(null)
