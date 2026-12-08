@@ -625,6 +625,95 @@ paths:
         "404":
           description: Dismissal not found
 
+  /v1/submissions/triage/actions:
+    get:
+      tags: [Submissions]
+      summary: List saved squash, flag, and curator note actions for this project
+      operationId: listSubmissionTriageActions
+      responses:
+        "200":
+          description: Saved actions and derived submissionStatuses
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  actions:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TriageAction"
+                  submissionStatuses:
+                    type: object
+                    additionalProperties:
+                      $ref: "#/components/schemas/TriageSubmissionStatus"
+    post:
+      tags: [Submissions]
+      summary: Squash duplicate/spam submissions into one primary entry, flag submissions, or attach curator notes
+      operationId: createSubmissionTriageAction
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTriageActionRequest"
+      responses:
+        "201":
+          description: Action recorded
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  action: { $ref: "#/components/schemas/TriageAction" }
+                  submissionStatuses:
+                    type: object
+                    additionalProperties:
+                      $ref: "#/components/schemas/TriageSubmissionStatus"
+        "400":
+          description: Invalid action payload
+
+  /v1/submissions/triage/actions/{actionId}:
+    patch:
+      tags: [Submissions]
+      summary: Edit the curator note, flag, or primary entry of a saved triage action
+      operationId: updateSubmissionTriageAction
+      parameters:
+        - name: actionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateTriageActionRequest"
+      responses:
+        "200":
+          description: Action updated
+        "400":
+          description: Invalid update payload
+        "404":
+          description: Action not found
+    delete:
+      tags: [Submissions]
+      summary: Remove a triage action (un-squash / remove flag or note)
+      operationId: deleteSubmissionTriageAction
+      parameters:
+        - name: actionId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Action removed
+        "404":
+          description: Action not found
+
 components:
   securitySchemes:
     bearerAuth:
@@ -1882,6 +1971,15 @@ components:
         reasoning: { type: string }
         recommendedAction: { type: string }
         submissionIds: { type: array, items: { type: string } }
+        submissions:
+          type: array
+          items:
+            type: object
+            required: [id, label, submittedAt]
+            properties:
+              id: { type: string }
+              label: { type: string }
+              submittedAt: { type: string, format: date-time, nullable: true }
         evidence:
           type: array
           items:
@@ -1910,6 +2008,9 @@ components:
             groupCount: { type: integer }
             possibleSpamCount: { type: integer }
             suppressedCount: { type: integer }
+            resolvedCount: { type: integer }
+            squashedSubmissionsCount: { type: integer }
+            flaggedSubmissionsCount: { type: integer }
             aiDegraded: { type: boolean }
         collisions:
           type: array
@@ -1923,6 +2024,20 @@ components:
         suppressedFindings:
           type: array
           items: { type: object }
+        resolvedFindings:
+          type: array
+          items: { type: object }
+        appliedActions:
+          type: array
+          items: { $ref: "#/components/schemas/TriageAction" }
+        submissionStatuses:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/TriageSubmissionStatus"
+        submissionLabels:
+          type: object
+          additionalProperties:
+            type: string
 
     TriageDismissal:
       type: object
@@ -1947,3 +2062,60 @@ components:
           items: { type: string }
         reason: { type: string }
         actorId: { type: string }
+
+    TriageAction:
+      type: object
+      required: [id, actionType, targetSubmissionIds, squashedSubmissionIds, createdAt, updatedAt]
+      properties:
+        id: { type: string, format: uuid }
+        fingerprint: { type: string, nullable: true }
+        findingCategory: { type: string, enum: [collision, group, possible_spam], nullable: true }
+        actionType: { type: string, enum: [squash, flag, note] }
+        primarySubmissionId: { type: string, nullable: true }
+        targetSubmissionIds: { type: array, items: { type: string } }
+        squashedSubmissionIds: { type: array, items: { type: string } }
+        flag: { type: string, enum: [spam, suspicious, duplicate, needs_review], nullable: true }
+        note: { type: string, nullable: true }
+        actorId: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+        updatedAt: { type: string, format: date-time }
+
+    TriageSubmissionStatus:
+      type: object
+      required: [submissionId, state, squashedInto, squashedSubmissionIds, flags, notes, actionIds]
+      properties:
+        submissionId: { type: string }
+        state: { type: string, enum: [kept, squashed, flagged, noted] }
+        squashedInto: { type: string, nullable: true }
+        squashedSubmissionIds: { type: array, items: { type: string } }
+        flags: { type: array, items: { type: string, enum: [spam, suspicious, duplicate, needs_review] } }
+        notes:
+          type: array
+          items:
+            type: object
+            properties:
+              actionId: { type: string }
+              note: { type: string }
+              actorId: { type: string, nullable: true }
+              createdAt: { type: string, format: date-time }
+        actionIds: { type: array, items: { type: string } }
+
+    CreateTriageActionRequest:
+      type: object
+      required: [actionType, targetSubmissionIds]
+      properties:
+        fingerprint: { type: string }
+        findingCategory: { type: string, enum: [collision, group, possible_spam] }
+        actionType: { type: string, enum: [squash, flag, note] }
+        primarySubmissionId: { type: string }
+        targetSubmissionIds: { type: array, items: { type: string } }
+        flag: { type: string, enum: [spam, suspicious, duplicate, needs_review], nullable: true }
+        note: { type: string, nullable: true }
+        actorId: { type: string }
+
+    UpdateTriageActionRequest:
+      type: object
+      properties:
+        primarySubmissionId: { type: string }
+        flag: { type: string, enum: [spam, suspicious, duplicate, needs_review], nullable: true }
+        note: { type: string, nullable: true }

@@ -245,14 +245,14 @@ Inspect the summarized field paths and redacted sample records for a client's su
 Your job:
 1. Map ONLY field paths present in sampleShape.fields to triage roles:
    - strong_id: external unique subject/artist ID
-   - profile_url: artist/creator social or profile link
-   - work_url: submitted track/work/portfolio URL
-   - work_title: submitted track/work title
-   - subject_name: artist/subject display name
-   - submitter: submitter/manager/representative email, handle, or ID
+   - profile_url: artist/creator social or profile link (including handle columns like instagram_handle, tiktok_handle, youtube_handle)
+   - work_url: submitted track/work/portfolio URL (including track link arrays or JSON-encoded URL arrays like tracks)
+   - work_title: submitted track/work title (never map URL fields or artist name fields here)
+   - subject_name: artist/subject display name (e.g. artist_name, subject.name)
+   - submitter: submitter/manager/representative email (e.g. email, submitterEmail) or ID
    - free_text: bio, notes, pitch text useful for copy-paste detection
    - status: lifecycle status (e.g. active/archived)
-   - ignore: envelope metadata or irrelevant fields
+   - ignore: envelope metadata, image/avatar URLs, numeric metrics (followers/views/popularity), or irrelevant fields
 2. Configure triage rules grounded in projectContext and any user answers already provided.
 3. Ask 0 to 4 concise, high-signal clarifyingQuestions ONLY for genuine ambiguities not yet resolved by projectContext or answers (for example: whether reps can submit multiple artists, whether repeat artists with new tracks are groups rather than collisions, or how bursts/same-name matches should be treated). Never ask generic filler questions. Drop questions already answered by the user.`
 
@@ -410,9 +410,11 @@ Categories:
 
 Strict rules:
 - Cite ONLY concrete IDs, URLs, titles, names, and timestamps present in the cluster payload. Never invent field values or external facts.
+- Refer to entries by artist/subject name in title, reasoning, and recommendedAction rather than raw submission IDs (include a submission ID only if needed to disambiguate).
 - Honor projectContext and rules (especially allowRepeatSubjectWithNewWork and allowRepresentativeMultipleSubjects).
-- Set keep=false for clear false positives (e.g. a representative legitimately submitting distinct artists when allowed, or unrelated entries).
-- For weak signals (such as matching artist name only without shared links/IDs), keep confidence "low" and state the ambiguity clearly in reasoning.`
+- Submissions sharing the same artist/subject name are already grouped into one unified cluster so the curator can do one global squash. Treat them as the same artist by default whenever there is no identity conflict—do NOT downplay obvious multi-submission pile-ups or duplicates just because individual entries used different links or omitted a profile URL.
+- Only flag "possible multiple artists sharing a name" and lower confidence when conflicting_identities evidence or clearly distinct bios/locations/same-platform profiles show genuinely different artists (e.g., two unrelated artists with different Instagram handles).
+- Set keep=false for clear false positives (e.g. a representative legitimately submitting distinct artists when allowed, or unrelated entries).`
 
   const BATCH_SIZE = 10
   for (let offset = 0; offset < targetClusters.length; offset += BATCH_SIZE) {

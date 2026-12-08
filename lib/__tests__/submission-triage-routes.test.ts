@@ -11,6 +11,7 @@ const dbState = {
   },
   configRow: null as null | Record<string, unknown>,
   dismissalRows: [] as Array<Record<string, unknown>>,
+  actionRows: [] as Array<Record<string, unknown>>,
   runCounter: 0,
   adminActor: { kind: "member", userId: "user-1", email: "curator@example.test" } as null | {
     kind: "member" | "platform"
@@ -74,6 +75,34 @@ function makeChain(table: string) {
         return { data: { id: `run-${dbState.runCounter}` }, error: null }
       }
       return { data: [], error: null }
+    }
+    if (table === "submission_triage_actions") {
+      const idFilter = filters.find(([col]) => col === "id")?.[1]
+      if (isDelete) {
+        const before = dbState.actionRows.length
+        dbState.actionRows = dbState.actionRows.filter((r) => r.id !== idFilter)
+        return { data: dbState.actionRows.length < before ? [{ id: idFilter }] : [], error: null }
+      }
+      if (pendingInsert) {
+        const row = {
+          id: `act-${dbState.actionRows.length + 1}`,
+          created_at: "2026-12-08T10:00:00Z",
+          updated_at: "2026-12-08T10:00:00Z",
+          ...pendingInsert,
+        }
+        dbState.actionRows.push(row)
+        return { data: row, error: null }
+      }
+      if (pendingUpdate) {
+        const idx = dbState.actionRows.findIndex((r) => r.id === idFilter)
+        if (idx === -1) return { data: null, error: null }
+        dbState.actionRows[idx] = { ...dbState.actionRows[idx], ...pendingUpdate }
+        return { data: dbState.actionRows[idx], error: null }
+      }
+      if (idFilter) {
+        return { data: dbState.actionRows.find((r) => r.id === idFilter) ?? null, error: null }
+      }
+      return { data: dbState.actionRows, error: null }
     }
     return { data: null, error: null }
   }
@@ -150,6 +179,7 @@ beforeEach(() => {
   }
   dbState.configRow = null
   dbState.dismissalRows = []
+  dbState.actionRows = []
   dbState.runCounter = 0
   dbState.adminActor = { kind: "member", userId: "user-1", email: "curator@example.test" }
   dbState.isOrgMember = true
@@ -354,5 +384,118 @@ describe("admin triage routes authorization", () => {
       { params: Promise.resolve({ orgId: "org-1", projectId: "proj-1" }) },
     )
     expect(allowed.status).toBe(200)
+  })
+})
+
+describe("triage squash, flag, and note actions routes", () => {
+  it("creates, lists, edits, and deletes actions via /v1/submissions/triage/actions and admin routes", async () => {
+    const { GET: v1Get, POST: v1Post } = await import("@/app/v1/submissions/triage/actions/route")
+    const { PATCH: v1Patch, DELETE: v1Delete } = await import(
+      "@/app/v1/submissions/triage/actions/[actionId]/route"
+    )
+    const { POST: adminPost } = await import(
+      "@/app/api/admin/organisations/[orgId]/projects/[projectId]/triage/actions/route"
+    )
+    const { PATCH: adminPatch, DELETE: adminDelete } = await import(
+      "@/app/api/admin/organisations/[orgId]/projects/[projectId]/triage/actions/[actionId]/route"
+    )
+
+    // Create squash action via /v1
+    const created = await v1Post(
+      new NextRequest("http://localhost/v1/submissions/triage/actions", {
+        method: "POST",
+        headers: { Authorization: "Bearer gk_test_sub", "Content-Type": "application/json" },
+        body: JSON.stringify({
+          actionType: "squash",
+          primarySubmissionId: "sub-105",
+          targetSubmissionIds: ["sub-105", "sub-106", "sub-107"],
+          flag: "spam",
+          note: "Didi B spam burst squashed",
+        }),
+      }),
+    )
+    expect(created.status).toBe(201)
+    const createdBody = await created.json()
+    expect(createdBody.action.squashedSubmissionIds).toEqual(["sub-106", "sub-107"])
+    expect(createdBody.submissionStatuses["sub-105"].state).toBe("kept")
+    expect(createdBody.submissionStatuses["sub-106"].state).toBe("squashed")
+
+    // List via /v1
+    const listed = await v1Get(
+      new NextRequest("http://localhost/v1/submissions/triage/actions", {
+        headers: { Authorization: "Bearer gk_test_sub" },
+      }),
+    )
+    expect(listed.status).toBe(200)
+    expect((await listed.json()).actions).toHaveLength(1)
+
+    // Edit note via /v1 PATCH
+    const patched = await v1Patch(
+      new NextRequest(`http://localhost/v1/submissions/triage/actions/${createdBody.action.id}`, {
+        method: "PATCH",
+        headers: { Authorization: "Bearer gk_test_sub", "Content-Type": "application/json" },
+        body: JSON.stringify({ note: "Updated spam note" }),
+      }),
+      { params: Promise.resolve({ actionId: createdBody.action.id }) },
+    )
+    expect(patched.status).toBe(200)
+    expect((await patched.json()).action.note).toBe("Updated spam note")
+
+    // Admin route create + patch + delete
+    const adminCreated = await adminPost(
+      new Request("http://localhost/api/admin/organisations/org-1/projects/proj-1/triage/actions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          actionType: "flag",
+          targetSubmissionIds: ["sub-101"],
+          flag: "duplicate",
+          note: "Duplicate track",
+        }),
+      }),
+      { params: Promise.resolve({ orgId: "org-1", projectId: "proj-1" }) },
+    )
+    expect(adminCreated.status).toBe(201)
+    const adminBody = await adminCreated.json()
+
+    const adminPatched = await adminPatch(
+      new Request(
+        `http://localhost/api/admin/organisations/org-1/projects/proj-1/triage/actions/${adminBody.action.id}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ note: "Confirmed duplicate" }),
+        },
+      ),
+      { params: Promise.resolve({ orgId: "org-1", projectId: "proj-1", actionId: adminBody.action.id }) },
+    )
+    expect(adminPatched.status).toBe(200)
+
+    const adminDeleted = await adminDelete(
+      new Request(
+        `http://localhost/api/admin/organisations/org-1/projects/proj-1/triage/actions/${adminBody.action.id}`,
+        { method: "DELETE" },
+      ),
+      { params: Promise.resolve({ orgId: "org-1", projectId: "proj-1", actionId: adminBody.action.id }) },
+    )
+    expect(adminDeleted.status).toBe(204)
+
+    const v1Deleted = await v1Delete(
+      new NextRequest(`http://localhost/v1/submissions/triage/actions/${createdBody.action.id}`, {
+        method: "DELETE",
+        headers: { Authorization: "Bearer gk_test_sub" },
+      }),
+      { params: Promise.resolve({ actionId: createdBody.action.id }) },
+    )
+    expect(v1Deleted.status).toBe(204)
+
+    // Wrong scope rejected
+    dbState.apiKey = { id: "k-app", organisation_id: "org-1", project_id: "proj-1", scopes: ["applications"] }
+    const forbidden = await v1Get(
+      new NextRequest("http://localhost/v1/submissions/triage/actions", {
+        headers: { Authorization: "Bearer gk_test_app" },
+      }),
+    )
+    expect(forbidden.status).toBe(403)
   })
 })

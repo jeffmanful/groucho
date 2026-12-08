@@ -27,6 +27,17 @@ export type TriageCategory = (typeof TRIAGE_CATEGORIES)[number]
 
 export type TriageConfidence = "high" | "medium" | "low"
 
+export const TRIAGE_ACTION_TYPES = ["squash", "flag", "note"] as const
+export type TriageActionType = (typeof TRIAGE_ACTION_TYPES)[number]
+
+export const TRIAGE_FLAGS = [
+  "spam",
+  "suspicious",
+  "duplicate",
+  "needs_review",
+] as const
+export type TriageFlag = (typeof TRIAGE_FLAGS)[number]
+
 export type TriageFieldMapping = {
   path: string
   role: TriageFieldRole
@@ -121,9 +132,16 @@ export type TriageEvidence = {
     | "rapid_burst"
     | "identical_content"
     | "mass_shared_value"
+    | "conflicting_identities"
   fieldPath: string
   value: string
   submissionIds: string[]
+}
+
+export type TriageSubmissionRef = {
+  id: string
+  label: string
+  submittedAt: string | null
 }
 
 export type TriageFinding = {
@@ -135,6 +153,7 @@ export type TriageFinding = {
   reasoning: string
   recommendedAction: string
   submissionIds: string[]
+  submissions?: TriageSubmissionRef[]
   evidence: TriageEvidence[]
   repeatedWorks: string[]
   newWorks: string[]
@@ -161,6 +180,51 @@ export type SuppressedTriageFinding = {
   dismissedReason: string | null
 }
 
+export type TriageAction = {
+  id: string
+  organisationId: string
+  projectId: string
+  fingerprint: string | null
+  findingCategory: TriageCategory | null
+  actionType: TriageActionType
+  primarySubmissionId: string | null
+  targetSubmissionIds: string[]
+  squashedSubmissionIds: string[]
+  flag: TriageFlag | null
+  note: string | null
+  actorId: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+export type TriageSubmissionNote = {
+  actionId: string
+  note: string
+  actorId: string | null
+  createdAt: string
+}
+
+export type TriageSubmissionStatus = {
+  submissionId: string
+  state: "kept" | "squashed" | "flagged" | "noted"
+  squashedInto: string | null
+  squashedSubmissionIds: string[]
+  flags: TriageFlag[]
+  notes: TriageSubmissionNote[]
+  actionIds: string[]
+}
+
+export type ResolvedTriageFinding = {
+  fingerprint: string
+  category: TriageCategory
+  submissionIds: string[]
+  actionId: string
+  actionType: TriageActionType
+  primarySubmissionId: string | null
+  flag: TriageFlag | null
+  note: string | null
+}
+
 export type TriageResultSummary = {
   totalSubmissions: number
   candidateClusters: number
@@ -168,6 +232,9 @@ export type TriageResultSummary = {
   groupCount: number
   possibleSpamCount: number
   suppressedCount: number
+  resolvedCount: number
+  squashedSubmissionsCount: number
+  flaggedSubmissionsCount: number
   aiDegraded: boolean
 }
 
@@ -180,6 +247,10 @@ export type SubmissionTriageResult = {
   groups: TriageFinding[]
   possibleSpam: TriageFinding[]
   suppressedFindings: SuppressedTriageFinding[]
+  resolvedFindings: ResolvedTriageFinding[]
+  appliedActions: TriageAction[]
+  submissionStatuses: Record<string, TriageSubmissionStatus>
+  submissionLabels?: Record<string, string>
 }
 
 export type TriageRunSummary = {
@@ -451,4 +522,406 @@ export function parseTriageConfigPatch(
   }
 
   return { ok: true, value: out }
+}
+
+export type TriageActionInput = {
+  fingerprint: string | null
+  findingCategory: TriageCategory | null
+  actionType: TriageActionType
+  primarySubmissionId: string | null
+  targetSubmissionIds: string[]
+  flag: TriageFlag | null
+  note: string | null
+  actorId: string | null
+}
+
+export function parseTriageActionInput(
+  raw: unknown,
+): { ok: true; value: TriageActionInput } | { ok: false; error: string } {
+  if (!isPlainRecord(raw)) {
+    return { ok: false, error: "Request body must be a JSON object." }
+  }
+
+  const actionType = raw.actionType
+  if (
+    typeof actionType !== "string" ||
+    !(TRIAGE_ACTION_TYPES as readonly string[]).includes(actionType)
+  ) {
+    return { ok: false, error: "actionType must be squash, flag, or note." }
+  }
+
+  if (
+    !Array.isArray(raw.targetSubmissionIds) ||
+    raw.targetSubmissionIds.length === 0 ||
+    raw.targetSubmissionIds.length > MAX_BATCH_SIZE
+  ) {
+    return {
+      ok: false,
+      error: `targetSubmissionIds must contain between 1 and ${MAX_BATCH_SIZE} IDs.`,
+    }
+  }
+
+  const targetSubmissionIds = [
+    ...new Set(
+      raw.targetSubmissionIds
+        .filter((id): id is string => typeof id === "string" && id.trim().length > 0)
+        .map((id) => id.trim().slice(0, 128)),
+    ),
+  ]
+  if (targetSubmissionIds.length === 0) {
+    return { ok: false, error: "targetSubmissionIds must contain valid string IDs." }
+  }
+
+  let primarySubmissionId: string | null = null
+  if (raw.primarySubmissionId !== undefined && raw.primarySubmissionId !== null) {
+    if (
+      typeof raw.primarySubmissionId !== "string" ||
+      !raw.primarySubmissionId.trim() ||
+      raw.primarySubmissionId.length > 128
+    ) {
+      return {
+        ok: false,
+        error: "primarySubmissionId must be null or a non-empty string up to 128 characters.",
+      }
+    }
+    primarySubmissionId = raw.primarySubmissionId.trim()
+  }
+
+  if (actionType === "squash") {
+    if (targetSubmissionIds.length < 2) {
+      return { ok: false, error: "Squash requires at least 2 target submission IDs." }
+    }
+    if (!primarySubmissionId || !targetSubmissionIds.includes(primarySubmissionId)) {
+      return {
+        ok: false,
+        error: "primarySubmissionId must be one of targetSubmissionIds when squashing.",
+      }
+    }
+  } else {
+    primarySubmissionId = null
+  }
+
+  let flag: TriageFlag | null = null
+  if (raw.flag !== undefined && raw.flag !== null && raw.flag !== "") {
+    if (
+      typeof raw.flag !== "string" ||
+      !(TRIAGE_FLAGS as readonly string[]).includes(raw.flag)
+    ) {
+      return {
+        ok: false,
+        error: "flag must be spam, suspicious, duplicate, or needs_review.",
+      }
+    }
+    flag = raw.flag as TriageFlag
+  }
+  if (actionType === "flag" && !flag) {
+    return { ok: false, error: "flag is required when actionType is 'flag'." }
+  }
+
+  let note: string | null = null
+  if (raw.note !== undefined && raw.note !== null) {
+    if (typeof raw.note !== "string" || raw.note.length > 2000) {
+      return { ok: false, error: "note must be a string up to 2000 characters." }
+    }
+    note = raw.note.trim() || null
+  }
+  if (actionType === "note" && !note) {
+    return { ok: false, error: "note is required when actionType is 'note'." }
+  }
+
+  let findingCategory: TriageCategory | null = null
+  if (raw.findingCategory !== undefined && raw.findingCategory !== null) {
+    if (
+      typeof raw.findingCategory !== "string" ||
+      !(TRIAGE_CATEGORIES as readonly string[]).includes(raw.findingCategory)
+    ) {
+      return {
+        ok: false,
+        error: "findingCategory must be collision, group, or possible_spam.",
+      }
+    }
+    findingCategory = raw.findingCategory as TriageCategory
+  }
+
+  const fingerprint =
+    typeof raw.fingerprint === "string" && raw.fingerprint.trim()
+      ? raw.fingerprint.trim().slice(0, 128)
+      : null
+
+  let actorId: string | null = null
+  if (raw.actorId !== undefined && raw.actorId !== null) {
+    if (typeof raw.actorId !== "string" || raw.actorId.length > 128) {
+      return { ok: false, error: "actorId must be a string up to 128 characters." }
+    }
+    actorId = raw.actorId.trim() || null
+  }
+
+  return {
+    ok: true,
+    value: {
+      fingerprint,
+      findingCategory,
+      actionType: actionType as TriageActionType,
+      primarySubmissionId,
+      targetSubmissionIds,
+      flag,
+      note,
+      actorId,
+    },
+  }
+}
+
+export type TriageActionPatchInput = {
+  primarySubmissionId?: string
+  flag?: TriageFlag | null
+  note?: string | null
+}
+
+export function parseTriageActionPatch(
+  raw: unknown,
+): { ok: true; value: TriageActionPatchInput } | { ok: false; error: string } {
+  if (!isPlainRecord(raw)) {
+    return { ok: false, error: "Request body must be a JSON object." }
+  }
+
+  const out: TriageActionPatchInput = {}
+
+  if (raw.primarySubmissionId !== undefined) {
+    if (
+      typeof raw.primarySubmissionId !== "string" ||
+      !raw.primarySubmissionId.trim() ||
+      raw.primarySubmissionId.length > 128
+    ) {
+      return { ok: false, error: "primarySubmissionId must be a non-empty string." }
+    }
+    out.primarySubmissionId = raw.primarySubmissionId.trim()
+  }
+
+  if (raw.flag !== undefined) {
+    if (raw.flag === null || raw.flag === "") {
+      out.flag = null
+    } else if (
+      typeof raw.flag === "string" &&
+      (TRIAGE_FLAGS as readonly string[]).includes(raw.flag)
+    ) {
+      out.flag = raw.flag as TriageFlag
+    } else {
+      return { ok: false, error: "flag must be null, spam, suspicious, duplicate, or needs_review." }
+    }
+  }
+
+  if (raw.note !== undefined) {
+    if (raw.note === null) {
+      out.note = null
+    } else if (typeof raw.note === "string" && raw.note.length <= 2000) {
+      out.note = raw.note.trim() || null
+    } else {
+      return { ok: false, error: "note must be null or a string up to 2000 characters." }
+    }
+  }
+
+  if (
+    out.primarySubmissionId === undefined &&
+    out.flag === undefined &&
+    out.note === undefined
+  ) {
+    return { ok: false, error: "Provide primarySubmissionId, flag, or note to update." }
+  }
+
+  return { ok: true, value: out }
+}
+
+function ensureStatus(
+  map: Record<string, TriageSubmissionStatus>,
+  submissionId: string,
+): TriageSubmissionStatus {
+  if (!map[submissionId]) {
+    map[submissionId] = {
+      submissionId,
+      state: "noted",
+      squashedInto: null,
+      squashedSubmissionIds: [],
+      flags: [],
+      notes: [],
+      actionIds: [],
+    }
+  }
+  return map[submissionId]
+}
+
+/**
+ * Reduces a project's saved triage actions into per-submission statuses.
+ */
+export function computeSubmissionStatuses(
+  actions: TriageAction[],
+): Record<string, TriageSubmissionStatus> {
+  const map: Record<string, TriageSubmissionStatus> = {}
+  const chronological = [...actions].sort(
+    (a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt),
+  )
+
+  for (const action of chronological) {
+    if (action.actionType === "squash" && action.primarySubmissionId) {
+      const primary = ensureStatus(map, action.primarySubmissionId)
+      primary.state = "kept"
+      primary.squashedInto = null
+      if (!primary.actionIds.includes(action.id)) primary.actionIds.push(action.id)
+      if (action.flag && !primary.flags.includes(action.flag)) {
+        primary.flags.push(action.flag)
+      }
+      if (action.note) {
+        primary.notes.push({
+          actionId: action.id,
+          note: action.note,
+          actorId: action.actorId,
+          createdAt: action.createdAt,
+        })
+      }
+
+      for (const targetId of action.targetSubmissionIds) {
+        if (targetId === action.primarySubmissionId) continue
+        if (!primary.squashedSubmissionIds.includes(targetId)) {
+          primary.squashedSubmissionIds.push(targetId)
+        }
+        const child = ensureStatus(map, targetId)
+        child.state = "squashed"
+        child.squashedInto = action.primarySubmissionId
+        if (!child.actionIds.includes(action.id)) child.actionIds.push(action.id)
+        if (action.flag && !child.flags.includes(action.flag)) {
+          child.flags.push(action.flag)
+        }
+        if (action.note) {
+          child.notes.push({
+            actionId: action.id,
+            note: action.note,
+            actorId: action.actorId,
+            createdAt: action.createdAt,
+          })
+        }
+      }
+      continue
+    }
+
+    for (const targetId of action.targetSubmissionIds) {
+      const entry = ensureStatus(map, targetId)
+      if (!entry.actionIds.includes(action.id)) entry.actionIds.push(action.id)
+      if (action.flag && !entry.flags.includes(action.flag)) {
+        entry.flags.push(action.flag)
+      }
+      if (action.note) {
+        entry.notes.push({
+          actionId: action.id,
+          note: action.note,
+          actorId: action.actorId,
+          createdAt: action.createdAt,
+        })
+      }
+      if (action.actionType === "flag" && entry.state === "noted") {
+        entry.state = "flagged"
+      }
+    }
+  }
+
+  return map
+}
+
+const COMMON_SUBJECT_NAME_KEYS = [
+  "artist_name",
+  "artistName",
+  "subject.name",
+  "artist.name",
+  "stage_name",
+  "stageName",
+  "name",
+]
+
+export function extractSubmissionLabel(
+  record: Record<string, unknown>,
+  subjectPaths?: string[],
+): string | null {
+  if (subjectPaths) {
+    for (const path of subjectPaths) {
+      if (!path || path.includes("[]")) continue
+      const found = readStringAtPath(record, path)
+      if (found) return found.slice(0, 120)
+    }
+  }
+  for (const key of COMMON_SUBJECT_NAME_KEYS) {
+    const found = readStringAtPath(record, key)
+    if (found) return found.slice(0, 120)
+  }
+  return null
+}
+
+export function extractSubmissionRecordId(
+  record: Record<string, unknown>,
+  idField?: string | null,
+  fallbackIndex?: number,
+): string | null {
+  if (idField) {
+    const explicit = readStringAtPath(record, idField)
+    if (explicit) return explicit
+  }
+  for (const key of COMMON_ID_KEYS) {
+    const found = readStringAtPath(record, key)
+    if (found) return found
+  }
+  if (typeof fallbackIndex === "number") {
+    return `sample-${fallbackIndex + 1}`
+  }
+  return null
+}
+
+export type CleanedSubmissionsOutput = {
+  cleaned: Array<Record<string, unknown>>
+  originalCount: number
+  keptCount: number
+  squashedCount: number
+  flaggedCount: number
+}
+
+/**
+ * Produces a deduplicated submission list by dropping squashed entries and annotating
+ * kept/flagged/noted entries with `_triage` metadata.
+ */
+export function buildCleanedSubmissions(
+  records: Array<Record<string, unknown>>,
+  actions: TriageAction[],
+  idField?: string | null,
+): CleanedSubmissionsOutput {
+  const statuses = computeSubmissionStatuses(actions)
+  const cleaned: Array<Record<string, unknown>> = []
+  let squashedCount = 0
+  let flaggedCount = 0
+
+  records.forEach((record, index) => {
+    const id = extractSubmissionRecordId(record, idField, index)
+    const status = id ? statuses[id] : undefined
+    if (status?.state === "squashed") {
+      squashedCount += 1
+      return
+    }
+    if (status) {
+      if (status.flags.length > 0) flaggedCount += 1
+      cleaned.push({
+        ...record,
+        _triage: {
+          state: status.state,
+          squashedSubmissionIds: status.squashedSubmissionIds,
+          flags: status.flags,
+          notes: status.notes.map((n) => n.note),
+        },
+      })
+    } else {
+      cleaned.push(record)
+    }
+  })
+
+  return {
+    cleaned,
+    originalCount: records.length,
+    keptCount: cleaned.length,
+    squashedCount,
+    flaggedCount,
+  }
 }

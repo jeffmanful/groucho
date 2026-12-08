@@ -40,7 +40,7 @@ beforeAll(async () => {
 
 beforeEach(async () => {
   await db.exec(
-    `RESET ROLE; TRUNCATE submission_triage_configs, submission_triage_dismissals, submission_triage_runs CASCADE;`,
+    `RESET ROLE; TRUNCATE submission_triage_configs, submission_triage_dismissals, submission_triage_runs, submission_triage_actions CASCADE;`,
   )
 })
 
@@ -113,6 +113,49 @@ describe("submission triage database migration", () => {
 
     await db.exec("RESET ROLE; SET ROLE service_role")
     const { rows } = await db.query("SELECT status FROM public.submission_triage_configs")
+    expect(rows).toHaveLength(1)
+  })
+
+  it("enforces squash/flag/note constraints and service-only access on submission_triage_actions", async () => {
+    await db.query(
+      `INSERT INTO public.submission_triage_actions(organisation_id, project_id, action_type, primary_submission_id, target_submission_ids, flag, note)
+       VALUES($1, $2, 'squash', 'sub-1', ARRAY['sub-1', 'sub-2', 'sub-3'], 'spam', 'Spammed artist')`,
+      [org, project],
+    )
+
+    // Invalid squash: primary not in target_submission_ids
+    await expect(
+      db.query(
+        `INSERT INTO public.submission_triage_actions(organisation_id, project_id, action_type, primary_submission_id, target_submission_ids)
+         VALUES($1, $2, 'squash', 'sub-9', ARRAY['sub-1', 'sub-2'])`,
+        [org, project],
+      ),
+    ).rejects.toThrow()
+
+    // Invalid flag action without flag
+    await expect(
+      db.query(
+        `INSERT INTO public.submission_triage_actions(organisation_id, project_id, action_type, target_submission_ids)
+         VALUES($1, $2, 'flag', ARRAY['sub-1'])`,
+        [org, project],
+      ),
+    ).rejects.toThrow()
+
+    // Invalid note action with blank note
+    await expect(
+      db.query(
+        `INSERT INTO public.submission_triage_actions(organisation_id, project_id, action_type, target_submission_ids, note)
+         VALUES($1, $2, 'note', ARRAY['sub-1'], '   ')`,
+        [org, project],
+      ),
+    ).rejects.toThrow()
+
+    await db.exec("SET ROLE anon")
+    await expect(db.query("SELECT * FROM public.submission_triage_actions")).rejects.toThrow()
+    await db.exec("RESET ROLE; SET ROLE authenticated")
+    await expect(db.query("SELECT * FROM public.submission_triage_actions")).rejects.toThrow()
+    await db.exec("RESET ROLE; SET ROLE service_role")
+    const { rows } = await db.query("SELECT action_type FROM public.submission_triage_actions")
     expect(rows).toHaveLength(1)
   })
 })

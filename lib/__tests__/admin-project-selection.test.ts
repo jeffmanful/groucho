@@ -37,7 +37,7 @@ describe("shared dashboard project selection", () => {
   })
 
   it("scopes review screens while allowing organisation settings and directory access", () => {
-    for (const view of ["", "applications", "applications/entries", "applications/cohorts", "applications/decisions", "entries", "cohorts", "decisions", "conversations", "integrations", "integrations/conversations", "advanced", "projects/b/edit"]) {
+    for (const view of ["", "applications", "applications/entries", "applications/cohorts", "applications/decisions", "entries", "cohorts", "decisions", "conversations", "integrations", "integrations/conversations", "triage", "advanced", "projects/b/edit"]) {
       expect(isProjectView(`${base}/${view}`), view).toBe(true)
     }
     for (const view of ["/organisation-overview", "/settings", "/projects", "/projects/new", "/personas"]) {

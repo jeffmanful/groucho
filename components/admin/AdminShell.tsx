@@ -11,6 +11,7 @@ import {
   ContactRound,
   FolderClosed,
   House,
+  Layers,
   LogOut,
   Menu,
   Settings,
@@ -208,8 +209,14 @@ function WorkspaceShell({ children, orgId }: { children: React.ReactNode; orgId:
           countLabel: `${project?.toReview ?? 0} ready for review`,
           attention: Boolean(project?.toReview),
         },
+        {
+          href: projectHref(`${base}/triage`),
+          label: "Submission triage",
+          icon: Layers,
+          active: pathname.startsWith(`${base}/triage`) || /\/projects\/[^/]+\/triage(?:\/|$)/.test(pathname),
+        },
         { href: projectHref(`${base}/integrations`), label: "Integrations", icon: Plug, active: pathname.startsWith(`${base}/integrations`) || /\/projects\/(?!new$)[^/]+$/.test(pathname) },
-        { href: `${base}/projects`, label: "Projects", icon: FolderClosed, active: pathname.startsWith(`${base}/projects`) && !/\/projects\/(?!new$)[^/]+$/.test(pathname), count: activeProjects },
+        { href: `${base}/projects`, label: "Projects", icon: FolderClosed, active: pathname.startsWith(`${base}/projects`) && !/\/projects\/(?!new$)[^/]+(?:\/triage)?(?:\/|$)/.test(pathname), count: activeProjects },
         { href: `${base}/personas`, label: "Personas", icon: ContactRound, active: pathname.startsWith(`${base}/personas`), count: summary?.personasInUse.length ?? null },
         { href: `${base}/settings`, label: "Members & settings", icon: Settings, active: pathname.startsWith(`${base}/settings`) },
       ]

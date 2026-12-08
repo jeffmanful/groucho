@@ -15,7 +15,7 @@ export function projectInPath(pathname: string): string | null {
 }
 
 export function isProjectView(pathname: string): boolean {
-  return /^\/admin\/organisations\/[^/]+\/?$/.test(pathname) || /\/organisations\/[^/]+\/(applications|entries|cohorts|decisions|conversations|integrations|advanced)(\/|$)/.test(pathname) || projectInPath(pathname) !== null
+  return /^\/admin\/organisations\/[^/]+\/?$/.test(pathname) || /\/organisations\/[^/]+\/(applications|entries|cohorts|decisions|conversations|integrations|triage|advanced)(\/|$)/.test(pathname) || projectInPath(pathname) !== null
 }
 
 export function resolveProjectSelection<T extends { id: string }>(projects: T[], requested: string | null, remembered: string | null) {

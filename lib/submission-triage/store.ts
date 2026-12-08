@@ -5,10 +5,15 @@ import {
   type SampleShapeSummary,
   type SubmissionTriageConfig,
   type SubmissionTriageResult,
+  type TriageAction,
+  type TriageActionInput,
+  type TriageActionPatchInput,
+  type TriageActionType,
   type TriageCategory,
   type TriageClarifyingQuestion,
   type TriageDismissal,
   type TriageFieldMapping,
+  type TriageFlag,
   type TriageRules,
   type TriageRunSummary,
 } from "@/lib/submission-triage/types"
@@ -312,4 +317,170 @@ export async function saveTriageRun(input: {
 
   if (error) throw error
   return (data as { id: string }).id
+}
+
+type ActionRow = {
+  id: string
+  organisation_id: string
+  project_id: string
+  fingerprint: string | null
+  finding_category: TriageCategory | null
+  action_type: TriageActionType
+  primary_submission_id: string | null
+  target_submission_ids: string[]
+  flag: TriageFlag | null
+  note: string | null
+  actor_id: string | null
+  created_at: string
+  updated_at: string
+}
+
+function mapActionRow(row: ActionRow): TriageAction {
+  const targets = Array.isArray(row.target_submission_ids) ? row.target_submission_ids : []
+  const primary = row.primary_submission_id ?? null
+  return {
+    id: row.id,
+    organisationId: row.organisation_id,
+    projectId: row.project_id,
+    fingerprint: row.fingerprint ?? null,
+    findingCategory: row.finding_category ?? null,
+    actionType: row.action_type,
+    primarySubmissionId: primary,
+    targetSubmissionIds: targets,
+    squashedSubmissionIds:
+      row.action_type === "squash" && primary
+        ? targets.filter((id) => id !== primary)
+        : [],
+    flag: row.flag ?? null,
+    note: row.note ?? null,
+    actorId: row.actor_id ?? null,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }
+}
+
+export async function listTriageActions(
+  organisationId: string,
+  projectId: string,
+): Promise<TriageAction[]> {
+  const { data, error } = await supabase
+    .from("submission_triage_actions")
+    .select("*")
+    .eq("organisation_id", organisationId)
+    .eq("project_id", projectId)
+    .order("created_at", { ascending: false })
+
+  if (error) throw error
+  return ((data ?? []) as ActionRow[]).map(mapActionRow)
+}
+
+export async function createTriageAction(
+  input: TriageActionInput & { organisationId: string; projectId: string },
+): Promise<TriageAction> {
+  const now = new Date().toISOString()
+  const { data, error } = await supabase
+    .from("submission_triage_actions")
+    .insert({
+      organisation_id: input.organisationId,
+      project_id: input.projectId,
+      fingerprint: input.fingerprint,
+      finding_category: input.findingCategory,
+      action_type: input.actionType,
+      primary_submission_id: input.primarySubmissionId,
+      target_submission_ids: input.targetSubmissionIds,
+      flag: input.flag,
+      note: input.note,
+      actor_id: input.actorId,
+      created_at: now,
+      updated_at: now,
+    })
+    .select("*")
+    .single()
+
+  if (error) throw error
+  return mapActionRow(data as ActionRow)
+}
+
+export async function updateTriageAction(
+  organisationId: string,
+  projectId: string,
+  actionId: string,
+  patch: TriageActionPatchInput,
+): Promise<
+  | { ok: true; action: TriageAction | null }
+  | { ok: false; error: string }
+> {
+  const { data: existing, error: readErr } = await supabase
+    .from("submission_triage_actions")
+    .select("*")
+    .eq("id", actionId)
+    .eq("organisation_id", organisationId)
+    .eq("project_id", projectId)
+    .maybeSingle()
+
+  if (readErr) {
+    if (readErr.code === "22P02") return { ok: true, action: null }
+    throw readErr
+  }
+  if (!existing) return { ok: true, action: null }
+
+  const row = existing as ActionRow
+  if (patch.primarySubmissionId !== undefined) {
+    if (row.action_type !== "squash") {
+      return { ok: false, error: "primarySubmissionId can only be updated on squash actions." }
+    }
+    if (!row.target_submission_ids.includes(patch.primarySubmissionId)) {
+      return {
+        ok: false,
+        error: "primarySubmissionId must be one of the action's targetSubmissionIds.",
+      }
+    }
+  }
+  if (row.action_type === "flag" && patch.flag === null) {
+    return { ok: false, error: "Cannot clear flag on a flag action; delete the action instead." }
+  }
+  if (row.action_type === "note" && patch.note === null) {
+    return { ok: false, error: "Cannot clear note on a note action; delete the action instead." }
+  }
+
+  const updates: Record<string, unknown> = {
+    updated_at: new Date().toISOString(),
+  }
+  if (patch.primarySubmissionId !== undefined) {
+    updates.primary_submission_id = patch.primarySubmissionId
+  }
+  if (patch.flag !== undefined) updates.flag = patch.flag
+  if (patch.note !== undefined) updates.note = patch.note
+
+  const { data: updated, error: updateErr } = await supabase
+    .from("submission_triage_actions")
+    .update(updates)
+    .eq("id", actionId)
+    .eq("organisation_id", organisationId)
+    .eq("project_id", projectId)
+    .select("*")
+    .single()
+
+  if (updateErr) throw updateErr
+  return { ok: true, action: mapActionRow(updated as ActionRow) }
+}
+
+export async function deleteTriageAction(
+  organisationId: string,
+  projectId: string,
+  actionId: string,
+): Promise<boolean> {
+  const { data, error } = await supabase
+    .from("submission_triage_actions")
+    .delete()
+    .eq("id", actionId)
+    .eq("organisation_id", organisationId)
+    .eq("project_id", projectId)
+    .select("id")
+
+  if (error) {
+    if (error.code === "22P02") return false
+    throw error
+  }
+  return Array.isArray(data) && data.length > 0
 }

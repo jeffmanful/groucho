@@ -1,18 +1,25 @@
 import { assessCandidateClusters, type JsonSchemaCall } from "@/lib/submission-triage/ai"
-import { findCandidateClusters, type CandidateCluster } from "@/lib/submission-triage/candidates"
+import {
+  buildSubmissionLabels,
+  findCandidateClusters,
+  type CandidateCluster,
+} from "@/lib/submission-triage/candidates"
 import { saveTriageRun } from "@/lib/submission-triage/store"
 import {
   computeFindingFingerprint,
   computePairFingerprint,
 } from "@/lib/submission-triage/fingerprints"
-import type {
-  SubmissionTriageConfig,
-  SubmissionTriageResult,
-  SuppressedTriageFinding,
-  TriageConfidence,
-  TriageDismissal,
-  TriageFinding,
-  TriageSubmissionInput,
+import {
+  computeSubmissionStatuses,
+  type ResolvedTriageFinding,
+  type SubmissionTriageConfig,
+  type SubmissionTriageResult,
+  type SuppressedTriageFinding,
+  type TriageAction,
+  type TriageConfidence,
+  type TriageDismissal,
+  type TriageFinding,
+  type TriageSubmissionInput,
 } from "@/lib/submission-triage/types"
 
 const CONFIDENCE_RANK: Record<TriageConfidence, number> = {
@@ -76,10 +83,35 @@ function findMatchingDismissal(
   return null
 }
 
+function findMatchingResolvingAction(
+  cluster: CandidateCluster,
+  actions: TriageAction[],
+): TriageAction | null {
+  const candidateFingerprints = new Set(
+    (["collision", "group", "possible_spam"] as const).map((cat) =>
+      computeFindingFingerprint(cat, cluster.submissionIds),
+    ),
+  )
+
+  for (const action of actions) {
+    if (action.actionType !== "squash" && action.actionType !== "flag") continue
+    if (action.fingerprint && candidateFingerprints.has(action.fingerprint)) {
+      return action
+    }
+    if (
+      action.actionType === "squash" &&
+      cluster.submissionIds.every((id) => action.targetSubmissionIds.includes(id))
+    ) {
+      return action
+    }
+  }
+  return null
+}
+
 /**
  * Runs the full hybrid submission triage pipeline:
  * 1. Deterministic candidate discovery & burst detection
- * 2. Curator dismissal filtering (cluster & pairwise)
+ * 2. Curator dismissal & resolving action filtering
  * 3. AI cluster judgment & grounded reasoning (graceful fallback on failure)
  */
 export async function runSubmissionTriage(input: {
@@ -88,13 +120,17 @@ export async function runSubmissionTriage(input: {
   submissions: TriageSubmissionInput[]
   config: SubmissionTriageConfig
   dismissals: TriageDismissal[]
+  actions?: TriageAction[]
   useAi?: boolean
   saveRun?: boolean
   createdBy?: string | null
   requestId?: string
   callSchema?: JsonSchemaCall
 }): Promise<SubmissionTriageResult> {
+  const actions = input.actions ?? []
+  const submissionStatuses = computeSubmissionStatuses(actions)
   const candidateClusters = findCandidateClusters(input.submissions, input.config)
+  const submissionLabels = buildSubmissionLabels(input.submissions, input.config)
 
   const dismissalByFingerprint = new Map<string, TriageDismissal>()
   const dismissalByPairKey = new Map<string, TriageDismissal>()
@@ -111,8 +147,27 @@ export async function runSubmissionTriage(input: {
 
   const activeClusters: CandidateCluster[] = []
   const suppressedFindings: SuppressedTriageFinding[] = []
+  const resolvedFindings: ResolvedTriageFinding[] = []
 
   for (const cluster of candidateClusters) {
+    const resolvingAction = findMatchingResolvingAction(cluster, actions)
+    if (resolvingAction) {
+      resolvedFindings.push({
+        fingerprint: computeFindingFingerprint(
+          cluster.baselineCategory,
+          cluster.submissionIds,
+        ),
+        category: cluster.baselineCategory,
+        submissionIds: cluster.submissionIds,
+        actionId: resolvingAction.id,
+        actionType: resolvingAction.actionType,
+        primarySubmissionId: resolvingAction.primarySubmissionId,
+        flag: resolvingAction.flag,
+        note: resolvingAction.note,
+      })
+      continue
+    }
+
     const dismissal = findMatchingDismissal(
       cluster,
       dismissalByFingerprint,
@@ -177,6 +232,7 @@ export async function runSubmissionTriage(input: {
       reasoning: ai?.reasoning || cluster.baselineReasoning,
       recommendedAction: ai?.recommendedAction ?? cluster.baselineRecommendedAction,
       submissionIds: cluster.submissionIds,
+      submissions: cluster.submissions,
       evidence: cluster.evidence,
       repeatedWorks: cluster.repeatedWorks,
       newWorks: cluster.newWorks,
@@ -191,6 +247,21 @@ export async function runSubmissionTriage(input: {
   const sortedGroups = sortFindings(groups)
   const sortedSpam = sortFindings(possibleSpam)
 
+  const batchIds = new Set(input.submissions.map((s) => s.id))
+  const batchFingerprints = new Set(resolvedFindings.map((r) => r.fingerprint))
+  const appliedActions = actions.filter(
+    (action) =>
+      action.targetSubmissionIds.some((id) => batchIds.has(id)) ||
+      (action.fingerprint !== null && batchFingerprints.has(action.fingerprint)),
+  )
+
+  const squashedSubmissionsCount = Object.values(submissionStatuses).filter(
+    (status) => status.state === "squashed" && batchIds.has(status.submissionId),
+  ).length
+  const flaggedSubmissionsCount = Object.values(submissionStatuses).filter(
+    (status) => status.flags.length > 0 && batchIds.has(status.submissionId),
+  ).length
+
   const summary: SubmissionTriageResult["summary"] = {
     totalSubmissions: input.submissions.length,
     candidateClusters: candidateClusters.length,
@@ -198,6 +269,9 @@ export async function runSubmissionTriage(input: {
     groupCount: sortedGroups.length,
     possibleSpamCount: sortedSpam.length,
     suppressedCount: suppressedFindings.length,
+    resolvedCount: resolvedFindings.length,
+    squashedSubmissionsCount,
+    flaggedSubmissionsCount,
     aiDegraded,
   }
 
@@ -210,6 +284,10 @@ export async function runSubmissionTriage(input: {
     groups: sortedGroups,
     possibleSpam: sortedSpam,
     suppressedFindings,
+    resolvedFindings,
+    appliedActions,
+    submissionStatuses,
+    submissionLabels,
   }
 
   if (input.saveRun !== false) {

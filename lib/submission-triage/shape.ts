@@ -11,12 +11,35 @@ import {
 } from "@/lib/submission-triage/types"
 
 const MAX_TRAVERSE_DEPTH = 5
-const URL_VALUE_RE = /^(?:https?:\/\/|www\.|(?:instagram|tiktok|soundcloud|youtube|youtu\.be|open\.spotify|bandcamp|x\.com|twitter\.com)\S*)/i
+const URL_VALUE_RE = /^(?:https?:\/\/|www\.|(?:instagram|tiktok|soundcloud|youtube|youtu\.be|open\.spotify|music\.apple|bandcamp|x\.com|twitter\.com)\S*)/i
 const EMAIL_VALUE_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
-const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}(?::?\d{2})?)?)?$/
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value)
+}
+
+function unwrapScalarValues(str: string): string[] {
+  const trimmed = str.trim()
+  if (!trimmed) return []
+  if (trimmed.startsWith("[") && trimmed.endsWith("]")) {
+    try {
+      const parsed = JSON.parse(trimmed)
+      if (Array.isArray(parsed)) {
+        return parsed
+          .filter(
+            (item): item is string | number | boolean =>
+              typeof item === "string" || typeof item === "number" || typeof item === "boolean",
+          )
+          .map((item) => String(item).trim())
+          .filter(Boolean)
+          .slice(0, 50)
+      }
+    } catch {
+      // Not valid JSON array — treat as literal string.
+    }
+  }
+  return [trimmed]
 }
 
 function classifyScalar(val: string | number | boolean): SampleValueType {
@@ -39,10 +62,14 @@ function collectRecordPaths(
 
   if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
     if (!prefix) return
-    const str = String(value).trim()
-    if (!str) return
+    const items =
+      typeof value === "string" ? unwrapScalarValues(value) : [String(value).trim()]
+    if (items.length === 0) return
     const list = perRecord.get(prefix) ?? []
-    list.push({ type: classifyScalar(value), raw: str })
+    for (const item of items) {
+      if (!item) continue
+      list.push({ type: classifyScalar(item), raw: item })
+    }
     perRecord.set(prefix, list)
     return
   }
@@ -74,7 +101,11 @@ export function extractPathValues(record: Record<string, unknown>, dotPath: stri
   function walk(node: unknown, idx: number): void {
     if (node === null || node === undefined) return
     if (idx >= segments.length) {
-      if (typeof node === "string" || typeof node === "number" || typeof node === "boolean") {
+      if (typeof node === "string") {
+        for (const item of unwrapScalarValues(node)) {
+          if (item) out.push(item)
+        }
+      } else if (typeof node === "number" || typeof node === "boolean") {
         const text = String(node).trim()
         if (text) out.push(text)
       }
@@ -216,9 +247,14 @@ function guessRoleFromField(field: SampleFieldSummary): { role: TriageFieldRole;
     p === "submitted_at" ||
     p === "createdat" ||
     p === "created_at" ||
-    p === "timestamp"
+    p === "updated_at" ||
+    p === "updatedat" ||
+    p === "timestamp" ||
+    /(?:^|\.|_)(?:platform|avatar_url|image_id|approved|approved_by|approved_at|publish_date|archived_at|followers|popularity|views)$/.test(
+      p,
+    )
   ) {
-    return { role: "ignore", notes: "Record envelope / timestamp field" }
+    return { role: "ignore", notes: "Record envelope / metadata field" }
   }
 
   if (/(?:^|\.)status$/i.test(p)) {
@@ -237,10 +273,13 @@ function guessRoleFromField(field: SampleFieldSummary): { role: TriageFieldRole;
     return { role: "submitter", notes: "Contact email" }
   }
 
-  if (/(?:work|track|song|release|demo|submission|audio|video|piece).*url|link/.test(p)) {
+  if (
+    /(?:^|\.)(?:tracks|track_links|songs|works|links|music_links|selected_track_link)$/.test(p) ||
+    /(?:work|track|song|release|demo|submission|audio|video|piece).*(?:url|link)/.test(p)
+  ) {
     return { role: "work_url", notes: "Submitted work link" }
   }
-  if (/(?:work|track|song|release|demo|piece).*title|name/.test(p)) {
+  if (/(?:work|track|song|release|demo|piece).*(?:title|name)/.test(p)) {
     return { role: "work_title", notes: "Submitted work title" }
   }
 

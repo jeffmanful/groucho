@@ -4,6 +4,7 @@ import { runSubmissionTriage } from "@/lib/submission-triage/engine"
 import { inspectSubmissionShape } from "@/lib/submission-triage/shape"
 import {
   getTriageConfig,
+  listTriageActions,
   listTriageDismissals,
   saveTriageConfig,
 } from "@/lib/submission-triage/store"
@@ -229,7 +230,52 @@ export async function handleAnalyzeTriage(input: {
     return { status: 400, body: { error: parsedBatch.error } }
   }
 
-  const dismissals = await listTriageDismissals(input.organisationId, input.projectId)
+  const activeConfigPaths = config.fields
+    .filter((f) => f.role !== "ignore")
+    .map((f) => f.path)
+  if (activeConfigPaths.length > 0) {
+    const incomingShape = inspectSubmissionShape(
+      parsedBatch.submissions.slice(0, 20).map((s) => s.data),
+    )
+    const incomingPaths = new Set(incomingShape.fields.map((f) => f.path))
+    const hasOverlap = activeConfigPaths.some((p) => incomingPaths.has(p))
+    if (!hasOverlap) {
+      if (input.body.autoDiscover === true) {
+        const rediscover = await handleDiscoverSchema({
+          organisationId: input.organisationId,
+          projectId: input.projectId,
+          body: {
+            sampleSubmissions: parsedBatch.submissions
+              .slice(0, MAX_SAMPLE_SIZE)
+              .map((s) => s.data),
+            projectContext:
+              typeof input.body.projectContext === "string"
+                ? input.body.projectContext
+                : config.projectContext,
+            useAi: input.body.useAi !== false,
+          },
+          actorEmail: input.actorEmail,
+          requestId: input.requestId,
+          callSchema: input.callSchema,
+        })
+        if (rediscover.status !== 200) return rediscover
+        config = rediscover.body.config as SubmissionTriageConfig
+      } else {
+        return {
+          status: 400,
+          body: {
+            error:
+              "Your saved triage configuration does not match the fields in this batch. Run 'Analyze data shape' first to map the new fields.",
+          },
+        }
+      }
+    }
+  }
+
+  const [dismissals, actions] = await Promise.all([
+    listTriageDismissals(input.organisationId, input.projectId),
+    listTriageActions(input.organisationId, input.projectId),
+  ])
 
   const result = await runSubmissionTriage({
     organisationId: input.organisationId,
@@ -237,6 +283,7 @@ export async function handleAnalyzeTriage(input: {
     submissions: parsedBatch.submissions,
     config,
     dismissals,
+    actions,
     useAi: input.body.useAi !== false,
     saveRun: input.body.saveRun !== false,
     createdBy: input.actorEmail,
