@@ -1,0 +1,358 @@
+import { NextRequest } from "next/server"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { COLORS_SAMPLE_SUBMISSIONS } from "@/lib/submission-triage/sample-fixtures"
+
+const dbState = {
+  apiKey: null as null | {
+    id: string
+    organisation_id: string
+    project_id: string
+    scopes?: string[]
+  },
+  configRow: null as null | Record<string, unknown>,
+  dismissalRows: [] as Array<Record<string, unknown>>,
+  runCounter: 0,
+  adminActor: { kind: "member", userId: "user-1", email: "curator@example.test" } as null | {
+    kind: "member" | "platform"
+    userId?: string
+    email: string
+  },
+  isOrgMember: true,
+  isOrgAdmin: true,
+}
+
+function makeChain(table: string) {
+  const filters: Array<[string, unknown]> = []
+  let isDelete = false
+  let pendingUpdate: Record<string, unknown> | null = null
+  let pendingInsert: Record<string, unknown> | null = null
+
+  const execute = async () => {
+    if (table === "api_keys") {
+      return { data: dbState.apiKey, error: null }
+    }
+    if (table === "projects") {
+      return { data: { id: "proj-1", organisation_id: "org-1", settings: {} }, error: null }
+    }
+    if (table === "submission_triage_configs") {
+      if (pendingInsert) {
+        dbState.configRow = { id: "cfg-1", ...pendingInsert }
+        return { data: dbState.configRow, error: null }
+      }
+      if (pendingUpdate) {
+        dbState.configRow = { ...(dbState.configRow ?? {}), ...pendingUpdate }
+        return { data: dbState.configRow, error: null }
+      }
+      return { data: dbState.configRow, error: null }
+    }
+    if (table === "submission_triage_dismissals") {
+      if (isDelete) {
+        const idFilter = filters.find(([col]) => col === "id")?.[1]
+        const before = dbState.dismissalRows.length
+        dbState.dismissalRows = dbState.dismissalRows.filter((r) => r.id !== idFilter)
+        return { data: dbState.dismissalRows.length < before ? [{ id: idFilter }] : [], error: null }
+      }
+      if (pendingInsert) {
+        const row = {
+          id: `d-${dbState.dismissalRows.length + 1}`,
+          created_at: "2026-12-08T10:00:00Z",
+          ...pendingInsert,
+        }
+        dbState.dismissalRows.push(row)
+        return { data: row, error: null }
+      }
+      const fp = filters.find(([col]) => col === "fingerprint")?.[1]
+      if (fp) {
+        const found = dbState.dismissalRows.find((r) => r.fingerprint === fp) ?? null
+        return { data: found, error: null }
+      }
+      return { data: dbState.dismissalRows, error: null }
+    }
+    if (table === "submission_triage_runs") {
+      if (pendingInsert) {
+        dbState.runCounter += 1
+        return { data: { id: `run-${dbState.runCounter}` }, error: null }
+      }
+      return { data: [], error: null }
+    }
+    return { data: null, error: null }
+  }
+
+  const builder: Record<string, unknown> = {
+    select: () => builder,
+    eq: (col: string, val: unknown) => {
+      filters.push([col, val])
+      return builder
+    },
+    is: () => builder,
+    order: () => builder,
+    limit: () => builder,
+    insert: (row: Record<string, unknown>) => {
+      pendingInsert = row
+      return builder
+    },
+    update: (row: Record<string, unknown>) => {
+      pendingUpdate = row
+      return builder
+    },
+    delete: () => {
+      isDelete = true
+      return builder
+    },
+    maybeSingle: () => execute(),
+    single: () => execute(),
+    then: (resolve: (v: unknown) => void, reject?: (e: unknown) => void) =>
+      execute().then(resolve, reject),
+  }
+
+  return builder
+}
+
+vi.mock("@/lib/supabase", () => ({
+  supabase: {
+    from: (table: string) => makeChain(table),
+  },
+}))
+
+vi.mock("@/lib/admin-actor", () => ({
+  resolveAdminActor: vi.fn(async () => dbState.adminActor),
+}))
+
+vi.mock("@/lib/org-access", () => ({
+  unauthorized: () => new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 }),
+  requireOrgMember: vi.fn(async () =>
+    dbState.isOrgMember ? null : new Response(JSON.stringify({ error: "Forbidden" }), { status: 403 }),
+  ),
+  requireOrgAdmin: vi.fn(async () =>
+    dbState.isOrgAdmin ? null : new Response(JSON.stringify({ error: "Forbidden" }), { status: 403 }),
+  ),
+}))
+
+vi.mock("@/lib/entries", () => ({
+  parseEntryInput: vi.fn(() => ({
+    ok: true,
+    value: { email: "a@example.test", name: "A", phone: null, socials: [], fields: {} },
+  })),
+  createEntry: vi.fn(async () => ({ ok: true, id: "entry-1", created: true })),
+}))
+
+vi.mock("@/lib/applicant-signals", () => ({
+  readApplicantSignals: vi.fn(() => ({})),
+  scheduleApplicantSignals: vi.fn(),
+}))
+
+beforeEach(() => {
+  dbState.apiKey = {
+    id: "key-sub-1",
+    organisation_id: "org-1",
+    project_id: "proj-1",
+    scopes: ["submissions"],
+  }
+  dbState.configRow = null
+  dbState.dismissalRows = []
+  dbState.runCounter = 0
+  dbState.adminActor = { kind: "member", userId: "user-1", email: "curator@example.test" }
+  dbState.isOrgMember = true
+  dbState.isOrgAdmin = true
+  delete process.env.ANTHROPIC_API_KEY
+})
+
+describe("bidirectional API key scope isolation", () => {
+  it("parses submissions scope alongside conversations and applications", async () => {
+    const { parseApiKeyScopes } = await import("@/lib/api-key-scopes")
+    expect(parseApiKeyScopes(["submissions"])).toEqual(["submissions"])
+    expect(parseApiKeyScopes(["submissions", "applications"])).toBeNull()
+  })
+
+  it("blocks conversations and applications keys on /v1/submissions/triage/*", async () => {
+    const { GET } = await import("@/app/v1/submissions/triage/config/route")
+
+    const unauth = await GET(new NextRequest("http://localhost/v1/submissions/triage/config"))
+    expect(unauth.status).toBe(401)
+
+    dbState.apiKey = { id: "k1", organisation_id: "org-1", project_id: "proj-1", scopes: ["conversations"] }
+    const convRes = await GET(
+      new NextRequest("http://localhost/v1/submissions/triage/config", {
+        headers: { Authorization: "Bearer gk_test_conv" },
+      }),
+    )
+    expect(convRes.status).toBe(403)
+
+    dbState.apiKey = { id: "k2", organisation_id: "org-1", project_id: "proj-1", scopes: ["applications"] }
+    const appRes = await GET(
+      new NextRequest("http://localhost/v1/submissions/triage/config", {
+        headers: { Authorization: "Bearer gk_test_app" },
+      }),
+    )
+    expect(appRes.status).toBe(403)
+  })
+
+  it("blocks submissions keys from /v1/entries and /v1/applications", async () => {
+    const { POST: entriesPost } = await import("@/app/v1/entries/route")
+    const { GET: appsGet } = await import("@/app/v1/applications/route")
+
+    const entryRes = await entriesPost(
+      new NextRequest("http://localhost/v1/entries", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer gk_test_sub",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({ sessionId: "session-12345678", applicant: { email: "a@b.test" } }),
+      }),
+    )
+    expect(entryRes.status).toBe(403)
+
+    const appsRes = await appsGet(
+      new NextRequest("http://localhost/v1/applications", {
+        headers: { Authorization: "Bearer gk_test_sub" },
+      }),
+    )
+    expect(appsRes.status).toBe(403)
+  })
+})
+
+describe("/v1/submissions/triage/* end-to-end flow & rate limiting", () => {
+  it("discovers schema, analyzes batch, records/deletes dismissals, and enforces 429 Retry-After", async () => {
+    const { POST: discoverPost } = await import("@/app/v1/submissions/triage/discover/route")
+    const { POST: analyzePost } = await import("@/app/v1/submissions/triage/analyze/route")
+    const { POST: dismissPost, GET: dismissGet } = await import(
+      "@/app/v1/submissions/triage/dismissals/route"
+    )
+    const { DELETE: dismissDelete } = await import(
+      "@/app/v1/submissions/triage/dismissals/[dismissalId]/route"
+    )
+
+    // Analyze before discover fails with 400
+    const earlyAnalyze = await analyzePost(
+      new NextRequest("http://localhost/v1/submissions/triage/analyze", {
+        method: "POST",
+        headers: { Authorization: "Bearer gk_test_sub", "Content-Type": "application/json" },
+        body: JSON.stringify({ submissions: COLORS_SAMPLE_SUBMISSIONS, useAi: false }),
+      }),
+    )
+    expect(earlyAnalyze.status).toBe(400)
+
+    // Discover schema
+    const discoverRes = await discoverPost(
+      new NextRequest("http://localhost/v1/submissions/triage/discover", {
+        method: "POST",
+        headers: { Authorization: "Bearer gk_test_sub", "Content-Type": "application/json" },
+        body: JSON.stringify({
+          sampleSubmissions: COLORS_SAMPLE_SUBMISSIONS,
+          projectContext: "COLORS submissions",
+          useAi: false,
+        }),
+      }),
+    )
+    expect(discoverRes.status).toBe(200)
+    const discoverBody = await discoverRes.json()
+    expect(discoverBody.config.revision).toBe(1)
+
+    // Analyze batch
+    const analyzeRes = await analyzePost(
+      new NextRequest("http://localhost/v1/submissions/triage/analyze", {
+        method: "POST",
+        headers: { Authorization: "Bearer gk_test_sub", "Content-Type": "application/json" },
+        body: JSON.stringify({ submissions: COLORS_SAMPLE_SUBMISSIONS, useAi: false }),
+      }),
+    )
+    expect(analyzeRes.status).toBe(200)
+    const analyzeBody = await analyzeRes.json()
+    expect(analyzeBody.summary.collisionCount).toBeGreaterThan(0)
+    expect(analyzeBody.summary.groupCount).toBeGreaterThan(0)
+    expect(analyzeBody.summary.possibleSpamCount).toBeGreaterThan(0)
+
+    // Dismiss first collision (201 then idempotent 200)
+    const target = analyzeBody.collisions[0]
+    const d1 = await dismissPost(
+      new NextRequest("http://localhost/v1/submissions/triage/dismissals", {
+        method: "POST",
+        headers: { Authorization: "Bearer gk_test_sub", "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fingerprint: target.fingerprint,
+          category: target.category,
+          submissionIds: target.submissionIds,
+          reason: "Reviewed manually",
+        }),
+      }),
+    )
+    expect(d1.status).toBe(201)
+    const d1Body = await d1.json()
+
+    const d2 = await dismissPost(
+      new NextRequest("http://localhost/v1/submissions/triage/dismissals", {
+        method: "POST",
+        headers: { Authorization: "Bearer gk_test_sub", "Content-Type": "application/json" },
+        body: JSON.stringify({
+          fingerprint: target.fingerprint,
+          category: target.category,
+          submissionIds: target.submissionIds,
+        }),
+      }),
+    )
+    expect(d2.status).toBe(200)
+
+    const listRes = await dismissGet(
+      new NextRequest("http://localhost/v1/submissions/triage/dismissals", {
+        headers: { Authorization: "Bearer gk_test_sub" },
+      }),
+    )
+    expect((await listRes.json()).dismissals).toHaveLength(1)
+
+    const delRes = await dismissDelete(
+      new NextRequest(`http://localhost/v1/submissions/triage/dismissals/${d1Body.dismissal.id}`, {
+        method: "DELETE",
+        headers: { Authorization: "Bearer gk_test_sub" },
+      }),
+      { params: Promise.resolve({ dismissalId: d1Body.dismissal.id }) },
+    )
+    expect(delRes.status).toBe(204)
+
+    // Rate limit enforcement with Retry-After
+    process.env.GROUCHO_RL_SUBMISSIONS_PER_MINUTE = "1"
+    dbState.apiKey = { id: "key-rl-test", organisation_id: "org-1", project_id: "proj-1", scopes: ["submissions"] }
+    const first = await dismissGet(
+      new NextRequest("http://localhost/v1/submissions/triage/dismissals", {
+        headers: { Authorization: "Bearer gk_test_rl" },
+      }),
+    )
+    expect(first.status).toBe(200)
+    const second = await dismissGet(
+      new NextRequest("http://localhost/v1/submissions/triage/dismissals", {
+        headers: { Authorization: "Bearer gk_test_rl" },
+      }),
+    )
+    expect(second.status).toBe(429)
+    expect(second.headers.get("Retry-After")).toBeTruthy()
+    delete process.env.GROUCHO_RL_SUBMISSIONS_PER_MINUTE
+  })
+})
+
+describe("admin triage routes authorization", () => {
+  it("enforces admin role on discover and member role on analyze", async () => {
+    const { POST: adminDiscover } = await import(
+      "@/app/api/admin/organisations/[orgId]/projects/[projectId]/triage/discover/route"
+    )
+    const { GET: adminGet } = await import(
+      "@/app/api/admin/organisations/[orgId]/projects/[projectId]/triage/route"
+    )
+
+    dbState.isOrgAdmin = false
+    const denied = await adminDiscover(
+      new Request("http://localhost/api/admin/organisations/org-1/projects/proj-1/triage/discover", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sampleSubmissions: COLORS_SAMPLE_SUBMISSIONS, useAi: false }),
+      }),
+      { params: Promise.resolve({ orgId: "org-1", projectId: "proj-1" }) },
+    )
+    expect(denied.status).toBe(403)
+
+    const allowed = await adminGet(
+      new Request("http://localhost/api/admin/organisations/org-1/projects/proj-1/triage"),
+      { params: Promise.resolve({ orgId: "org-1", projectId: "proj-1" }) },
+    )
+    expect(allowed.status).toBe(200)
+  })
+})

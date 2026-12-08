@@ -32,6 +32,10 @@ tags:
     description: Drop entries without a conversation. Uses a conversations key.
   - name: Cohorts
     description: Groups of approved applicants (ballot pool, guaranteed places, winners). Applications key.
+  - name: Submissions
+    description: |
+      Schema-adaptive submission triage. These endpoints require a **submissions** API key,
+      created in Groucho under the project's Keys & webhooks. Keep it on your server only.
 
 security:
   - bearerAuth: []
@@ -468,6 +472,158 @@ paths:
           description: Someone isn't approved
         "423":
           description: The cohort is locked
+
+  /v1/submissions/triage/config:
+    get:
+      tags: [Submissions]
+      summary: Get saved submission triage configuration
+      operationId: getSubmissionTriageConfig
+      responses:
+        "200":
+          description: Saved configuration (or null if unconfigured)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  config:
+                    $ref: "#/components/schemas/SubmissionTriageConfig"
+                    nullable: true
+        "401":
+          description: Missing or invalid API key
+        "403":
+          description: Wrong API key scope
+        "429":
+          description: Rate limit exceeded (check Retry-After header)
+    put:
+      tags: [Submissions]
+      summary: Save or update submission triage configuration
+      operationId: putSubmissionTriageConfig
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SubmissionTriageConfigPatch"
+      responses:
+        "200":
+          description: Updated configuration
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  config:
+                    $ref: "#/components/schemas/SubmissionTriageConfig"
+        "400":
+          description: Invalid configuration payload
+        "401":
+          description: Missing or invalid API key
+        "403":
+          description: Wrong API key scope
+
+  /v1/submissions/triage/discover:
+    post:
+      tags: [Submissions]
+      summary: Inspect sample submissions, infer field roles, and ask clarifying questions
+      operationId: discoverSubmissionTriageSchema
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DiscoverTriageSchemaRequest"
+      responses:
+        "200":
+          description: Updated project triage configuration and clarifying questions
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DiscoverTriageSchemaResponse"
+        "400":
+          description: Invalid sample submissions payload
+        "401":
+          description: Missing or invalid API key
+        "403":
+          description: Wrong API key scope
+
+  /v1/submissions/triage/analyze:
+    post:
+      tags: [Submissions]
+      summary: Analyze a batch of submissions for collisions, related groups, and possible spam
+      operationId: analyzeSubmissionTriage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnalyzeSubmissionTriageRequest"
+      responses:
+        "200":
+          description: Triage findings grouped by collisions, groups, and possibleSpam
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SubmissionTriageResult"
+        "400":
+          description: Invalid batch or project schema not configured
+        "401":
+          description: Missing or invalid API key
+        "403":
+          description: Wrong API key scope
+
+  /v1/submissions/triage/dismissals:
+    get:
+      tags: [Submissions]
+      summary: List dismissed triage findings for this project
+      operationId: listSubmissionTriageDismissals
+      responses:
+        "200":
+          description: Dismissed findings
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  dismissals:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TriageDismissal"
+    post:
+      tags: [Submissions]
+      summary: Dismiss a triage finding so future runs suppress it
+      operationId: createSubmissionTriageDismissal
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateTriageDismissalRequest"
+      responses:
+        "200":
+          description: Dismissal already recorded
+        "201":
+          description: Dismissal created
+        "400":
+          description: Invalid dismissal payload
+
+  /v1/submissions/triage/dismissals/{dismissalId}:
+    delete:
+      tags: [Submissions]
+      summary: Remove a dismissal so future runs can surface the match again
+      operationId: deleteSubmissionTriageDismissal
+      parameters:
+        - name: dismissalId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "204":
+          description: Dismissal removed
+        "404":
+          description: Dismissal not found
 
 components:
   securitySchemes:
@@ -1600,3 +1756,194 @@ components:
       properties:
         error:
           type: string
+
+    TriageFieldMapping:
+      type: object
+      required: [path, role]
+      properties:
+        path: { type: string }
+        role:
+          type: string
+          enum: [strong_id, profile_url, work_url, work_title, subject_name, submitter, free_text, status, ignore]
+        label: { type: string }
+        notes: { type: string }
+
+    TriageClarifyingQuestion:
+      type: object
+      required: [id, question, whyItMatters, suggestedOptions, answer]
+      properties:
+        id: { type: string }
+        question: { type: string }
+        whyItMatters: { type: string }
+        suggestedOptions:
+          type: array
+          items: { type: string }
+        answer: { type: string, nullable: true }
+
+    TriageRules:
+      type: object
+      properties:
+        allowRepeatSubjectWithNewWork: { type: boolean }
+        allowRepresentativeMultipleSubjects: { type: boolean }
+        burstWindowMinutes: { type: integer }
+        burstThreshold: { type: integer }
+        spamHints: { type: array, items: { type: string } }
+        collisionHints: { type: array, items: { type: string } }
+        groupHints: { type: array, items: { type: string } }
+
+    SubmissionTriageConfig:
+      type: object
+      required: [revision, status, projectContext, fields, clarifyingQuestions, rules]
+      properties:
+        id: { type: string, format: uuid }
+        organisationId: { type: string, format: uuid }
+        projectId: { type: string, format: uuid }
+        revision: { type: integer }
+        status: { type: string, enum: [draft, ready] }
+        projectContext: { type: string }
+        idField: { type: string, nullable: true }
+        timestampField: { type: string, nullable: true }
+        fields:
+          type: array
+          items: { $ref: "#/components/schemas/TriageFieldMapping" }
+        clarifyingQuestions:
+          type: array
+          items: { $ref: "#/components/schemas/TriageClarifyingQuestion" }
+        rules: { $ref: "#/components/schemas/TriageRules" }
+
+    SubmissionTriageConfigPatch:
+      type: object
+      properties:
+        status: { type: string, enum: [draft, ready] }
+        projectContext: { type: string }
+        idField: { type: string, nullable: true }
+        timestampField: { type: string, nullable: true }
+        fields:
+          type: array
+          items: { $ref: "#/components/schemas/TriageFieldMapping" }
+        clarifyingQuestions:
+          type: array
+          items: { $ref: "#/components/schemas/TriageClarifyingQuestion" }
+        rules: { $ref: "#/components/schemas/TriageRules" }
+
+    DiscoverTriageSchemaRequest:
+      type: object
+      required: [sampleSubmissions]
+      properties:
+        sampleSubmissions:
+          type: array
+          minItems: 1
+          maxItems: 50
+          items: { type: object }
+        projectContext: { type: string }
+        answers:
+          type: array
+          items:
+            type: object
+            required: [questionId, answer]
+            properties:
+              questionId: { type: string }
+              answer: { type: string }
+
+    DiscoverTriageSchemaResponse:
+      type: object
+      required: [config, summary, ready, clarifyingQuestions, aiDegraded]
+      properties:
+        config: { $ref: "#/components/schemas/SubmissionTriageConfig" }
+        summary: { type: string }
+        ready: { type: boolean }
+        clarifyingQuestions:
+          type: array
+          items: { $ref: "#/components/schemas/TriageClarifyingQuestion" }
+        aiDegraded: { type: boolean }
+
+    AnalyzeSubmissionTriageRequest:
+      type: object
+      required: [submissions]
+      properties:
+        submissions:
+          type: array
+          minItems: 1
+          maxItems: 2000
+          items: { type: object }
+        autoDiscover: { type: boolean }
+        projectContext: { type: string }
+        saveRun: { type: boolean }
+
+    TriageFinding:
+      type: object
+      required: [id, fingerprint, category, confidence, title, reasoning, recommendedAction, submissionIds, evidence, repeatedWorks, newWorks]
+      properties:
+        id: { type: string }
+        fingerprint: { type: string }
+        category: { type: string, enum: [collision, group, possible_spam] }
+        confidence: { type: string, enum: [high, medium, low] }
+        title: { type: string }
+        reasoning: { type: string }
+        recommendedAction: { type: string }
+        submissionIds: { type: array, items: { type: string } }
+        evidence:
+          type: array
+          items:
+            type: object
+            properties:
+              kind: { type: string }
+              fieldPath: { type: string }
+              value: { type: string }
+              submissionIds: { type: array, items: { type: string } }
+        repeatedWorks: { type: array, items: { type: string } }
+        newWorks: { type: array, items: { type: string } }
+
+    SubmissionTriageResult:
+      type: object
+      required: [configRevision, generatedAt, summary, collisions, groups, possibleSpam, suppressedFindings]
+      properties:
+        runId: { type: string, format: uuid, nullable: true }
+        configRevision: { type: integer }
+        generatedAt: { type: string, format: date-time }
+        summary:
+          type: object
+          properties:
+            totalSubmissions: { type: integer }
+            candidateClusters: { type: integer }
+            collisionCount: { type: integer }
+            groupCount: { type: integer }
+            possibleSpamCount: { type: integer }
+            suppressedCount: { type: integer }
+            aiDegraded: { type: boolean }
+        collisions:
+          type: array
+          items: { $ref: "#/components/schemas/TriageFinding" }
+        groups:
+          type: array
+          items: { $ref: "#/components/schemas/TriageFinding" }
+        possibleSpam:
+          type: array
+          items: { $ref: "#/components/schemas/TriageFinding" }
+        suppressedFindings:
+          type: array
+          items: { type: object }
+
+    TriageDismissal:
+      type: object
+      required: [id, fingerprint, category, submissionIds, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        fingerprint: { type: string }
+        category: { type: string, enum: [collision, group, possible_spam] }
+        submissionIds: { type: array, items: { type: string } }
+        reason: { type: string, nullable: true }
+        actorId: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+
+    CreateTriageDismissalRequest:
+      type: object
+      required: [category, submissionIds]
+      properties:
+        fingerprint: { type: string }
+        category: { type: string, enum: [collision, group, possible_spam] }
+        submissionIds:
+          type: array
+          items: { type: string }
+        reason: { type: string }
+        actorId: { type: string }

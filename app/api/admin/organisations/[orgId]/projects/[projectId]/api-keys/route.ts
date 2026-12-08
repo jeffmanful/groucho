@@ -94,7 +94,7 @@ export async function POST(
   const scopes = parseApiKeyScopes(body.scopes)
   if (!scopes) {
     return NextResponse.json(
-      { error: "scopes must be [\"conversations\"] or [\"applications\"]" },
+      { error: "scopes must be [\"conversations\"], [\"applications\"], or [\"submissions\"]" },
       { status: 400 },
     )
   }
@@ -111,14 +111,14 @@ export async function POST(
       key_prefix,
       label,
       // Older databases have no scopes column; a conversations key is what every key was before.
-      ...(scopes.includes("applications") ? { scopes } : {}),
+      ...(scopes[0] !== "conversations" ? { scopes } : {}),
     })
     .select("id, key_prefix, label, created_at")
     .single()
 
   if (error) {
     if (error.code === "PGRST204" || error.code === "42703") {
-      return NextResponse.json({ error: "Applications keys need the latest database update." }, { status: 409 })
+      return NextResponse.json({ error: "Scoped API keys need the latest database update." }, { status: 409 })
     }
     console.error("api_keys insert:", error)
     return NextResponse.json({ error: "Database error" }, { status: 500 })

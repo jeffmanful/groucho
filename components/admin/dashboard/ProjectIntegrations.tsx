@@ -12,11 +12,12 @@ import { ApplicationInvitations } from "@/components/admin/client/ApplicationInv
 import { keepLoaded, lastLoaded } from "@/lib/admin-client-cache"
 
 type ApiKey = { id: string; key_prefix: string; label: string | null; scopes?: string[]; last_used_at: string | null; created_at: string; revoked_at: string | null }
-type KeyUse = "conversations" | "applications"
+type KeyUse = "conversations" | "applications" | "submissions"
 
 const KEY_USES: Array<{ value: KeyUse; name: string; description: string }> = [
   { value: "conversations", name: "Conversations", description: "Starts and runs applicant conversations. Safe behind your site's proxy." },
   { value: "applications", name: "Applications", description: "Lists applications and records decisions. Keep it on your server only." },
+  { value: "submissions", name: "Submissions", description: "Discovers submission fields and runs batch triage. Keep it on your server only." },
 ]
 type Webhook = { id: string; label: string | null; url: string; events: string[]; active: boolean; created_at: string }
 
@@ -151,6 +152,7 @@ export function ProjectIntegrations({ projectId }: { projectId: string }) {
         <Link className={styles.tab} href={`${orgBase}/projects/${projectId}/edit`}>Edit project</Link>
         {canManage && project?.demoAvailable ? <Link className={styles.tab} href={`${orgBase}/projects/${projectId}/demo`}>Demo</Link> : null}
         <span className={styles.tabActive} aria-current="page">Integrations</span>
+        <Link className={styles.tab} href={`${orgBase}/projects/${projectId}/triage`}>Submission triage</Link>
         <Link className={styles.tab} href={`${orgBase}/integrations/conversations?project=${projectId}`}>Conversation diagnostics</Link>
         <Link className={styles.tab} href={`${orgBase}/advanced?project=${projectId}`}>Advanced</Link>
       </nav>
@@ -185,7 +187,17 @@ export function ProjectIntegrations({ projectId }: { projectId: string }) {
                   "The key could not be created.",
                 )
                 const value = created.secret ?? created.key
-                if (value) setSecret({ label: keyUse === "applications" ? "Your new applications key — use it from your server only" : "Your new API key", value })
+                if (value) {
+                  setSecret({
+                    label:
+                      keyUse === "applications"
+                        ? "Your new applications key — use it from your server only"
+                        : keyUse === "submissions"
+                          ? "Your new submissions key — use it from your server only"
+                          : "Your new API key",
+                    value,
+                  })
+                }
                 setKeyLabel("")
                 setKeyUse("conversations")
                 setAddingKey(false)
@@ -228,7 +240,13 @@ export function ProjectIntegrations({ projectId }: { projectId: string }) {
             {activeKeys.map((apiKey) => (
               <div key={apiKey.id} className={styles.row} style={KEY_COLUMNS}>
                 <span className={styles.name}>{apiKey.label ?? "Unnamed key"}</span>
-                <span className={styles.secondaryText}>{apiKey.scopes?.includes("applications") ? "Applications" : "Conversations"}</span>
+                <span className={styles.secondaryText}>
+                  {apiKey.scopes?.includes("applications")
+                    ? "Applications"
+                    : apiKey.scopes?.includes("submissions")
+                      ? "Submissions"
+                      : "Conversations"}
+                </span>
                 <span className={`${styles.mono} ${styles.secondaryText}`}>{apiKey.key_prefix}••••</span>
                 <span className={styles.secondaryText}>{date(apiKey.created_at)}</span>
                 <span className={styles.secondaryText}>{date(apiKey.last_used_at)}</span>

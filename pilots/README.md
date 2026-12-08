@@ -11,6 +11,7 @@ Reviewed 2 November 2026. These documents are separate from [current platform gu
 
 | Proposal | Boundary |
 | --- | --- |
+| [Application agent API](application-agent-api.md) | Proposed Groucho submissions endpoints and native COLORS Admin pilot |
 | [LangGraph conversation pilot](langgraph-conversation-pilot.md) | Deferred architecture pilot for continuity, corrections and recovery; not implemented or scheduled |
 | [Ticket-access product direction](ticket-access-direction.md) | Discovery direction, not a shipped ticketing product |
 | [Presale review sandbox and email tool watchlist](presale-review-sandbox.md) | Proposed operator rehearsal with synthetic signups and criteria for evaluating email tools |

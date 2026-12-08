@@ -80,7 +80,10 @@ export function OrgProjects() {
           {summary?.canManage && project.demoAvailable ? <Link className={styles.rowAction} href={`${href}/demo`}>Demo</Link> : null}
           {summary?.canManage ? <Link className={styles.rowAction} href={`${href}/edit`}>Edit project</Link> : null}
           {project.projectType !== "ticket_access" ? (
-            <Link className={styles.rowAction} href={href}>Integrations</Link>
+            <>
+              <Link className={styles.rowAction} href={href}>Integrations</Link>
+              <Link className={styles.rowAction} href={`${href}/triage`}>Submission triage</Link>
+            </>
           ) : null}
           {summary?.canManage ? (
             <Button

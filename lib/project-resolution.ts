@@ -81,7 +81,7 @@ export async function resolveProjectContext(
     const hash = hashApiKeySecret(token)
     const { data, error } = await supabase
       .from("api_keys")
-      .select("id, organisation_id, project_id")
+      .select("id, organisation_id, project_id, scopes")
       .eq("key_hash", hash)
       .is("revoked_at", null)
       .maybeSingle()
@@ -92,6 +92,16 @@ export async function resolveProjectContext(
     }
     if (!data) {
       return { ok: false, status: 401, body: { error: "Invalid API key" } }
+    }
+    if (Array.isArray(data.scopes) && data.scopes.includes("submissions")) {
+      return {
+        ok: false,
+        status: 403,
+        body: {
+          error:
+            "This key is scoped to submission triage and cannot access conversation or entry routes.",
+        },
+      }
     }
     return {
       ok: true,
