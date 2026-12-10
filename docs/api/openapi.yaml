@@ -572,6 +572,32 @@ paths:
         "403":
           description: Wrong API key scope
 
+  /v1/submissions/triage/runs:
+    get:
+      tags: [Submissions]
+      summary: List recent saved triage runs and current actions/statuses
+      operationId: listSubmissionTriageRuns
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 20
+            default: 1
+      responses:
+        "200":
+          description: Recent runs (plus latest run), actions, and reduced submissionStatuses
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TriageRunsResponse"
+        "401":
+          description: Missing or invalid API key
+        "403":
+          description: Wrong API key scope
+
   /v1/submissions/triage/dismissals:
     get:
       tags: [Submissions]
@@ -1958,6 +1984,8 @@ components:
         autoDiscover: { type: boolean }
         projectContext: { type: string }
         saveRun: { type: boolean }
+        useAi: { type: boolean }
+        includeCleanedRecords: { type: boolean }
 
     TriageFinding:
       type: object
@@ -2038,6 +2066,86 @@ components:
           type: object
           additionalProperties:
             type: string
+        cleanedQueue:
+          $ref: "#/components/schemas/TriageCleanedQueue"
+        cleanedRecords:
+          type: array
+          items:
+            type: object
+
+    TriageCleanedQueueEntry:
+      type: object
+      required: [id, label, submittedAt, state, squashedCount, squashedSubmissionIds, flags, notes]
+      properties:
+        id: { type: string }
+        label: { type: string }
+        submittedAt: { type: string, format: date-time, nullable: true }
+        state: { type: string, enum: [clean, kept, flagged, noted] }
+        squashedCount: { type: integer }
+        squashedSubmissionIds: { type: array, items: { type: string } }
+        flags: { type: array, items: { type: string, enum: [spam, suspicious, duplicate, needs_review] } }
+        notes:
+          type: array
+          items:
+            $ref: "#/components/schemas/TriageSubmissionNote"
+
+    TriageCleanedQueue:
+      type: object
+      required: [originalCount, keptCount, squashedCount, flaggedCount, keptIds, hiddenIds, entries]
+      properties:
+        originalCount: { type: integer }
+        keptCount: { type: integer }
+        squashedCount: { type: integer }
+        flaggedCount: { type: integer }
+        keptIds: { type: array, items: { type: string } }
+        hiddenIds: { type: array, items: { type: string } }
+        entries:
+          type: array
+          items:
+            $ref: "#/components/schemas/TriageCleanedQueueEntry"
+
+    TriageSubmissionNote:
+      type: object
+      required: [actionId, note, actorId, createdAt]
+      properties:
+        actionId: { type: string }
+        note: { type: string }
+        actorId: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+
+    TriageRunSummary:
+      type: object
+      required: [id, configRevision, submissionCount, summary, result, createdBy, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        configRevision: { type: integer }
+        submissionCount: { type: integer }
+        summary: { type: object }
+        result:
+          $ref: "#/components/schemas/SubmissionTriageResult"
+        createdBy: { type: string, nullable: true }
+        createdAt: { type: string, format: date-time }
+
+    TriageRunsResponse:
+      type: object
+      required: [latest, runs, actions, submissionStatuses]
+      properties:
+        latest:
+          nullable: true
+          allOf:
+            - $ref: "#/components/schemas/TriageRunSummary"
+        runs:
+          type: array
+          items:
+            $ref: "#/components/schemas/TriageRunSummary"
+        actions:
+          type: array
+          items:
+            $ref: "#/components/schemas/TriageAction"
+        submissionStatuses:
+          type: object
+          additionalProperties:
+            $ref: "#/components/schemas/TriageSubmissionStatus"
 
     TriageDismissal:
       type: object
@@ -2092,12 +2200,7 @@ components:
         notes:
           type: array
           items:
-            type: object
-            properties:
-              actionId: { type: string }
-              note: { type: string }
-              actorId: { type: string, nullable: true }
-              createdAt: { type: string, format: date-time }
+            $ref: "#/components/schemas/TriageSubmissionNote"
         actionIds: { type: array, items: { type: string } }
 
     CreateTriageActionRequest:

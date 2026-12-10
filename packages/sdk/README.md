@@ -83,6 +83,16 @@ Use an applications-scoped key only after authenticating/authorising the reviewe
 
 Subscribe to the actual signed events your host consumes, verify raw-body HMAC and deduplicate IDs. Completion, decision, correction and allocation are different events. Your product owns invitation emails, accounts, inventory and fulfilment.
 
+## Submission triage (admin dashboards)
+
+Use a `submissions`-scoped key behind `createGrouchoTriageRelay` (from `@groucho-gatekeeper/sdk/server`) with your own `authorize` check so browser bundles never hold the API key.
+
+- **Privacy & queue helpers**: `prepareSubmissionsForTriage(rows)` hashes `email` / phone fields before transit while leaving caller rows untouched; `applyTriageToSubmissions(rows, { result, actions })` merges squashes, flags and curator notes back onto your typed rows so your dashboard keeps full email access.
+- **Headless client (`client.triage`)**: `discover`, `getConfig`, `updateConfig`, `analyze`, `getRuns`, `listActions`, `createAction`, `updateAction`, `deleteAction`, `listDismissals`, `createDismissal`, `deleteDismissal`.
+- **React primitives (`@groucho-gatekeeper/sdk/react`)**: `useSubmissionTriage`, `TriageOverviewBar`, `TriageFindingsPanel`, `TriageFindingCard` and `TriageRowBadge`.
+
+See the [Submission triage API & SDK guide](../../docs/submission-triage-api.md) for full request/response contracts, `curl` examples and integration snippets.
+
 ## Reference and verification
 
 - [SDK surface and version boundaries](../../docs/sdk-surface.md).

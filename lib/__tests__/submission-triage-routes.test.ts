@@ -12,6 +12,7 @@ const dbState = {
   configRow: null as null | Record<string, unknown>,
   dismissalRows: [] as Array<Record<string, unknown>>,
   actionRows: [] as Array<Record<string, unknown>>,
+  runRows: [] as Array<Record<string, unknown>>,
   runCounter: 0,
   adminActor: { kind: "member", userId: "user-1", email: "curator@example.test" } as null | {
     kind: "member" | "platform"
@@ -72,9 +73,15 @@ function makeChain(table: string) {
     if (table === "submission_triage_runs") {
       if (pendingInsert) {
         dbState.runCounter += 1
-        return { data: { id: `run-${dbState.runCounter}` }, error: null }
+        const row = {
+          id: `run-${dbState.runCounter}`,
+          created_at: "2026-12-08T10:00:00Z",
+          ...pendingInsert,
+        }
+        dbState.runRows.unshift(row)
+        return { data: { id: row.id }, error: null }
       }
-      return { data: [], error: null }
+      return { data: dbState.runRows, error: null }
     }
     if (table === "submission_triage_actions") {
       const idFilter = filters.find(([col]) => col === "id")?.[1]
@@ -180,6 +187,7 @@ beforeEach(() => {
   dbState.configRow = null
   dbState.dismissalRows = []
   dbState.actionRows = []
+  dbState.runRows = []
   dbState.runCounter = 0
   dbState.adminActor = { kind: "member", userId: "user-1", email: "curator@example.test" }
   dbState.isOrgMember = true
@@ -497,5 +505,59 @@ describe("triage squash, flag, and note actions routes", () => {
       }),
     )
     expect(forbidden.status).toBe(403)
+  })
+
+  it("supports GET /v1/submissions/triage/runs and includeCleanedRecords without storing PII", async () => {
+    const { POST: analyzePost } = await import("@/app/v1/submissions/triage/analyze/route")
+    const { GET: runsGet } = await import("@/app/v1/submissions/triage/runs/route")
+
+    const analyzeRes = await analyzePost(
+      new NextRequest("http://localhost/v1/submissions/triage/analyze", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer gk_test_sub",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          submissions: COLORS_SAMPLE_SUBMISSIONS,
+          autoDiscover: true,
+          useAi: false,
+          includeCleanedRecords: true,
+        }),
+      }),
+    )
+    expect(analyzeRes.status).toBe(200)
+    const analyzeBody = await analyzeRes.json()
+    expect(analyzeBody.cleanedQueue).toBeDefined()
+    expect(analyzeBody.cleanedQueue.keptCount).toBe(COLORS_SAMPLE_SUBMISSIONS.length)
+    expect(Array.isArray(analyzeBody.cleanedRecords)).toBe(true)
+    expect(analyzeBody.cleanedRecords).toHaveLength(COLORS_SAMPLE_SUBMISSIONS.length)
+
+    // Persisted run row must NOT contain cleanedRecords or raw submitter emails
+    expect(dbState.runRows).toHaveLength(1)
+    const storedSerialized = JSON.stringify(dbState.runRows[0])
+    expect(storedSerialized).not.toContain("cleanedRecords")
+    expect(storedSerialized).not.toContain("didi@example.test")
+
+    const runsRes = await runsGet(
+      new NextRequest("http://localhost/v1/submissions/triage/runs?limit=5", {
+        headers: { Authorization: "Bearer gk_test_sub" },
+      }),
+    )
+    expect(runsRes.status).toBe(200)
+    const runsBody = await runsRes.json()
+    expect(runsBody.latest?.id).toBe("run-1")
+    expect(runsBody.runs).toHaveLength(1)
+    expect(Array.isArray(runsBody.actions)).toBe(true)
+    expect(runsBody.submissionStatuses).toBeDefined()
+
+    // Applications key rejected on /runs
+    dbState.apiKey = { id: "k-app", organisation_id: "org-1", project_id: "proj-1", scopes: ["applications"] }
+    const forbiddenRuns = await runsGet(
+      new NextRequest("http://localhost/v1/submissions/triage/runs", {
+        headers: { Authorization: "Bearer gk_test_app" },
+      }),
+    )
+    expect(forbiddenRuns.status).toBe(403)
   })
 })

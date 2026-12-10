@@ -262,6 +262,146 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/submissions/triage/config": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get saved submission triage configuration */
+        get: operations["getSubmissionTriageConfig"];
+        /** Save or update submission triage configuration */
+        put: operations["putSubmissionTriageConfig"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/submissions/triage/discover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Inspect sample submissions, infer field roles, and ask clarifying questions */
+        post: operations["discoverSubmissionTriageSchema"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/submissions/triage/analyze": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Analyze a batch of submissions for collisions, related groups, and possible spam */
+        post: operations["analyzeSubmissionTriage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/submissions/triage/runs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List recent saved triage runs and current actions/statuses */
+        get: operations["listSubmissionTriageRuns"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/submissions/triage/dismissals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List dismissed triage findings for this project */
+        get: operations["listSubmissionTriageDismissals"];
+        put?: never;
+        /** Dismiss a triage finding so future runs suppress it */
+        post: operations["createSubmissionTriageDismissal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/submissions/triage/dismissals/{dismissalId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a dismissal so future runs can surface the match again */
+        delete: operations["deleteSubmissionTriageDismissal"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/submissions/triage/actions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List saved squash, flag, and curator note actions for this project */
+        get: operations["listSubmissionTriageActions"];
+        put?: never;
+        /** Squash duplicate/spam submissions into one primary entry, flag submissions, or attach curator notes */
+        post: operations["createSubmissionTriageAction"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/submissions/triage/actions/{actionId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove a triage action (un-squash / remove flag or note) */
+        delete: operations["deleteSubmissionTriageAction"];
+        options?: never;
+        head?: never;
+        /** Edit the curator note, flag, or primary entry of a saved triage action */
+        patch: operations["updateSubmissionTriageAction"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -895,6 +1035,254 @@ export interface components {
         Error: {
             error?: string;
         };
+        TriageFieldMapping: {
+            path: string;
+            /** @enum {string} */
+            role: "strong_id" | "profile_url" | "work_url" | "work_title" | "subject_name" | "submitter" | "free_text" | "status" | "ignore";
+            label?: string;
+            notes?: string;
+        };
+        TriageClarifyingQuestion: {
+            id: string;
+            question: string;
+            whyItMatters: string;
+            suggestedOptions: string[];
+            answer: string | null;
+        };
+        TriageRules: {
+            allowRepeatSubjectWithNewWork?: boolean;
+            allowRepresentativeMultipleSubjects?: boolean;
+            burstWindowMinutes?: number;
+            burstThreshold?: number;
+            spamHints?: string[];
+            collisionHints?: string[];
+            groupHints?: string[];
+        };
+        SubmissionTriageConfig: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            organisationId?: string;
+            /** Format: uuid */
+            projectId?: string;
+            revision: number;
+            /** @enum {string} */
+            status: "draft" | "ready";
+            projectContext: string;
+            idField?: string | null;
+            timestampField?: string | null;
+            fields: components["schemas"]["TriageFieldMapping"][];
+            clarifyingQuestions: components["schemas"]["TriageClarifyingQuestion"][];
+            rules: components["schemas"]["TriageRules"];
+        };
+        SubmissionTriageConfigPatch: {
+            /** @enum {string} */
+            status?: "draft" | "ready";
+            projectContext?: string;
+            idField?: string | null;
+            timestampField?: string | null;
+            fields?: components["schemas"]["TriageFieldMapping"][];
+            clarifyingQuestions?: components["schemas"]["TriageClarifyingQuestion"][];
+            rules?: components["schemas"]["TriageRules"];
+        };
+        DiscoverTriageSchemaRequest: {
+            sampleSubmissions: Record<string, never>[];
+            projectContext?: string;
+            answers?: {
+                questionId: string;
+                answer: string;
+            }[];
+        };
+        DiscoverTriageSchemaResponse: {
+            config: components["schemas"]["SubmissionTriageConfig"];
+            summary: string;
+            ready: boolean;
+            clarifyingQuestions: components["schemas"]["TriageClarifyingQuestion"][];
+            aiDegraded: boolean;
+        };
+        AnalyzeSubmissionTriageRequest: {
+            submissions: Record<string, never>[];
+            autoDiscover?: boolean;
+            projectContext?: string;
+            saveRun?: boolean;
+            useAi?: boolean;
+            includeCleanedRecords?: boolean;
+        };
+        TriageFinding: {
+            id: string;
+            fingerprint: string;
+            /** @enum {string} */
+            category: "collision" | "group" | "possible_spam";
+            /** @enum {string} */
+            confidence: "high" | "medium" | "low";
+            title: string;
+            reasoning: string;
+            recommendedAction: string;
+            submissionIds: string[];
+            submissions?: {
+                id: string;
+                label: string;
+                /** Format: date-time */
+                submittedAt: string | null;
+            }[];
+            evidence: {
+                kind?: string;
+                fieldPath?: string;
+                value?: string;
+                submissionIds?: string[];
+            }[];
+            repeatedWorks: string[];
+            newWorks: string[];
+        };
+        SubmissionTriageResult: {
+            /** Format: uuid */
+            runId?: string | null;
+            configRevision: number;
+            /** Format: date-time */
+            generatedAt: string;
+            summary: {
+                totalSubmissions?: number;
+                candidateClusters?: number;
+                collisionCount?: number;
+                groupCount?: number;
+                possibleSpamCount?: number;
+                suppressedCount?: number;
+                resolvedCount?: number;
+                squashedSubmissionsCount?: number;
+                flaggedSubmissionsCount?: number;
+                aiDegraded?: boolean;
+            };
+            collisions: components["schemas"]["TriageFinding"][];
+            groups: components["schemas"]["TriageFinding"][];
+            possibleSpam: components["schemas"]["TriageFinding"][];
+            suppressedFindings: Record<string, never>[];
+            resolvedFindings?: Record<string, never>[];
+            appliedActions?: components["schemas"]["TriageAction"][];
+            submissionStatuses?: {
+                [key: string]: components["schemas"]["TriageSubmissionStatus"];
+            };
+            submissionLabels?: {
+                [key: string]: string;
+            };
+            cleanedQueue?: components["schemas"]["TriageCleanedQueue"];
+            cleanedRecords?: Record<string, never>[];
+        };
+        TriageCleanedQueueEntry: {
+            id: string;
+            label: string;
+            /** Format: date-time */
+            submittedAt: string | null;
+            /** @enum {string} */
+            state: "clean" | "kept" | "flagged" | "noted";
+            squashedCount: number;
+            squashedSubmissionIds: string[];
+            flags: ("spam" | "suspicious" | "duplicate" | "needs_review")[];
+            notes: components["schemas"]["TriageSubmissionNote"][];
+        };
+        TriageCleanedQueue: {
+            originalCount: number;
+            keptCount: number;
+            squashedCount: number;
+            flaggedCount: number;
+            keptIds: string[];
+            hiddenIds: string[];
+            entries: components["schemas"]["TriageCleanedQueueEntry"][];
+        };
+        TriageSubmissionNote: {
+            actionId: string;
+            note: string;
+            actorId: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        TriageRunSummary: {
+            /** Format: uuid */
+            id: string;
+            configRevision: number;
+            submissionCount: number;
+            summary: Record<string, never>;
+            result: components["schemas"]["SubmissionTriageResult"];
+            createdBy: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        TriageRunsResponse: {
+            latest: components["schemas"]["TriageRunSummary"] | null;
+            runs: components["schemas"]["TriageRunSummary"][];
+            actions: components["schemas"]["TriageAction"][];
+            submissionStatuses: {
+                [key: string]: components["schemas"]["TriageSubmissionStatus"];
+            };
+        };
+        TriageDismissal: {
+            /** Format: uuid */
+            id: string;
+            fingerprint: string;
+            /** @enum {string} */
+            category: "collision" | "group" | "possible_spam";
+            submissionIds: string[];
+            reason?: string | null;
+            actorId?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+        };
+        CreateTriageDismissalRequest: {
+            fingerprint?: string;
+            /** @enum {string} */
+            category: "collision" | "group" | "possible_spam";
+            submissionIds: string[];
+            reason?: string;
+            actorId?: string;
+        };
+        TriageAction: {
+            /** Format: uuid */
+            id: string;
+            fingerprint?: string | null;
+            /** @enum {string|null} */
+            findingCategory?: "collision" | "group" | "possible_spam" | null;
+            /** @enum {string} */
+            actionType: "squash" | "flag" | "note";
+            primarySubmissionId?: string | null;
+            targetSubmissionIds: string[];
+            squashedSubmissionIds: string[];
+            /** @enum {string|null} */
+            flag?: "spam" | "suspicious" | "duplicate" | "needs_review" | null;
+            note?: string | null;
+            actorId?: string | null;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: date-time */
+            updatedAt: string;
+        };
+        TriageSubmissionStatus: {
+            submissionId: string;
+            /** @enum {string} */
+            state: "kept" | "squashed" | "flagged" | "noted";
+            squashedInto: string | null;
+            squashedSubmissionIds: string[];
+            flags: ("spam" | "suspicious" | "duplicate" | "needs_review")[];
+            notes: components["schemas"]["TriageSubmissionNote"][];
+            actionIds: string[];
+        };
+        CreateTriageActionRequest: {
+            fingerprint?: string;
+            /** @enum {string} */
+            findingCategory?: "collision" | "group" | "possible_spam";
+            /** @enum {string} */
+            actionType: "squash" | "flag" | "note";
+            primarySubmissionId?: string;
+            targetSubmissionIds: string[];
+            /** @enum {string|null} */
+            flag?: "spam" | "suspicious" | "duplicate" | "needs_review" | null;
+            note?: string | null;
+            actorId?: string;
+        };
+        UpdateTriageActionRequest: {
+            primarySubmissionId?: string;
+            /** @enum {string|null} */
+            flag?: "spam" | "suspicious" | "duplicate" | "needs_review" | null;
+            note?: string | null;
+        };
     };
     responses: never;
     parameters: {
@@ -1457,6 +1845,433 @@ export interface operations {
             };
             /** @description The cohort is locked */
             423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getSubmissionTriageConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved configuration (or null if unconfigured) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        config?: components["schemas"]["SubmissionTriageConfig"];
+                    };
+                };
+            };
+            /** @description Missing or invalid API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Wrong API key scope */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Rate limit exceeded (check Retry-After header) */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    putSubmissionTriageConfig: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SubmissionTriageConfigPatch"];
+            };
+        };
+        responses: {
+            /** @description Updated configuration */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        config?: components["schemas"]["SubmissionTriageConfig"];
+                    };
+                };
+            };
+            /** @description Invalid configuration payload */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Wrong API key scope */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    discoverSubmissionTriageSchema: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiscoverTriageSchemaRequest"];
+            };
+        };
+        responses: {
+            /** @description Updated project triage configuration and clarifying questions */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DiscoverTriageSchemaResponse"];
+                };
+            };
+            /** @description Invalid sample submissions payload */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Wrong API key scope */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    analyzeSubmissionTriage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AnalyzeSubmissionTriageRequest"];
+            };
+        };
+        responses: {
+            /** @description Triage findings grouped by collisions, groups, and possibleSpam */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmissionTriageResult"];
+                };
+            };
+            /** @description Invalid batch or project schema not configured */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Missing or invalid API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Wrong API key scope */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listSubmissionTriageRuns: {
+        parameters: {
+            query?: {
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Recent runs (plus latest run), actions, and reduced submissionStatuses */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TriageRunsResponse"];
+                };
+            };
+            /** @description Missing or invalid API key */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Wrong API key scope */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listSubmissionTriageDismissals: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Dismissed findings */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        dismissals?: components["schemas"]["TriageDismissal"][];
+                    };
+                };
+            };
+        };
+    };
+    createSubmissionTriageDismissal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTriageDismissalRequest"];
+            };
+        };
+        responses: {
+            /** @description Dismissal already recorded */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Dismissal created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid dismissal payload */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    deleteSubmissionTriageDismissal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                dismissalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Dismissal removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Dismissal not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    listSubmissionTriageActions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Saved actions and derived submissionStatuses */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        actions?: components["schemas"]["TriageAction"][];
+                        submissionStatuses?: {
+                            [key: string]: components["schemas"]["TriageSubmissionStatus"];
+                        };
+                    };
+                };
+            };
+        };
+    };
+    createSubmissionTriageAction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateTriageActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Action recorded */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        action?: components["schemas"]["TriageAction"];
+                        submissionStatuses?: {
+                            [key: string]: components["schemas"]["TriageSubmissionStatus"];
+                        };
+                    };
+                };
+            };
+            /** @description Invalid action payload */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    deleteSubmissionTriageAction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                actionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Action removed */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Action not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    updateSubmissionTriageAction: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                actionId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateTriageActionRequest"];
+            };
+        };
+        responses: {
+            /** @description Action updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid update payload */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Action not found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

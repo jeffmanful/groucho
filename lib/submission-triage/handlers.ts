@@ -12,6 +12,7 @@ import {
   DEFAULT_TRIAGE_RULES,
   MAX_BATCH_SIZE,
   MAX_SAMPLE_SIZE,
+  buildCleanedSubmissions,
   parseSubmissionBatch,
   parseTriageConfigPatch,
   type SubmissionTriageConfig,
@@ -290,6 +291,21 @@ export async function handleAnalyzeTriage(input: {
     requestId: input.requestId,
     callSchema: input.callSchema,
   })
+
+  if (input.body.includeCleanedRecords === true) {
+    const cleaned = buildCleanedSubmissions(
+      parsedBatch.submissions.map((s) => s.data),
+      actions,
+      config.idField,
+    )
+    return {
+      status: 200,
+      body: {
+        ...result,
+        cleanedRecords: cleaned.cleaned,
+      } as unknown as Record<string, unknown>,
+    }
+  }
 
   return { status: 200, body: result as unknown as Record<string, unknown> }
 }

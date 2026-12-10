@@ -15,7 +15,26 @@ export function createServerClient(options: CreateServerClientOptions): GrouchoC
 export { createClient } from "./client.js"
 export type { GrouchoClient, GrouchoClientOptions } from "./client.js"
 export { GrouchoApiError } from "./errors.js"
-export { createGrouchoRelay, applicantFromRequest, applicantIpFrom, APPLICANT_PATHS, type GrouchoRelayOptions } from "./relay.js"
+export {
+  createGrouchoRelay,
+  createGrouchoTriageRelay,
+  applicantFromRequest,
+  applicantIpFrom,
+  APPLICANT_PATHS,
+  SUBMISSIONS_TRIAGE_PATHS,
+  type GrouchoRelayOptions,
+  type GrouchoTriageRelayOptions,
+} from "./relay.js"
+export {
+  DEFAULT_TRIAGE_HASH_FIELDS,
+  applyTriageToSubmissions,
+  computeTriageStatuses,
+  filterActiveTriageFindings,
+  prepareSubmissionsForTriage,
+  type AppliedTriageQueue,
+  type AppliedTriageRow,
+  type PrepareSubmissionsOptions,
+} from "./triage.js"
 export { APPLICANT_HEADERS, setApplicantHeaders, type ApplicantConnection } from "./applicant.js"
 export type { ApplicantRequestOptions } from "./client.js"
 export { createGrouchoApplicantRelay, type GrouchoApplicantRelayOptions } from "./applicant-relay.js"

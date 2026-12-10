@@ -1,6 +1,21 @@
 import type { components } from "./generated/openapi.js"
 import { setApplicantHeaders, type ApplicantConnection } from "./applicant.js"
 import { GrouchoApiError } from "./errors.js"
+import type {
+  AnalyzeTriageInput,
+  CreateTriageActionInput,
+  CreateTriageDismissalInput,
+  DiscoverTriageInput,
+  DiscoverTriageResponse,
+  SubmissionTriageConfig,
+  SubmissionTriageConfigPatch,
+  SubmissionTriageResult,
+  TriageActionMutationResponse,
+  TriageActionsResponse,
+  TriageDismissal,
+  TriageRunsResponse,
+  UpdateTriageActionInput,
+} from "./triage.js"
 
 export type PostMessageResponse = components["schemas"]["PostMessageResponse"]
 export type GrouchoInteractionUi = components["schemas"]["GrouchoInteractionUi"]
@@ -60,6 +75,23 @@ export type ListApplicationsQuery = {
 export type ApplicantRequestOptions = {
   /** The applicant's IP, user agent and language, from the request your server received. */
   applicant?: ApplicantConnection
+}
+
+export interface GrouchoTriageClient {
+  discover(input: DiscoverTriageInput): Promise<DiscoverTriageResponse>
+  getConfig(): Promise<{ config: SubmissionTriageConfig | null }>
+  updateConfig(input: SubmissionTriageConfigPatch): Promise<{ config: SubmissionTriageConfig }>
+  analyze(input: AnalyzeTriageInput): Promise<SubmissionTriageResult>
+  getRuns(opts?: { limit?: number }): Promise<TriageRunsResponse>
+  listActions(): Promise<TriageActionsResponse>
+  createAction(input: CreateTriageActionInput): Promise<TriageActionMutationResponse>
+  updateAction(actionId: string, input: UpdateTriageActionInput): Promise<TriageActionMutationResponse>
+  deleteAction(actionId: string): Promise<void>
+  listDismissals(): Promise<{ dismissals: TriageDismissal[] }>
+  createDismissal(
+    input: CreateTriageDismissalInput,
+  ): Promise<{ dismissal: TriageDismissal; created: boolean }>
+  deleteDismissal(dismissalId: string): Promise<void>
 }
 
 export type GrouchoClientOptions = {
@@ -147,6 +179,9 @@ export interface GrouchoClient {
    * `sessionIds` are your session ids. Server only (applications key).
    */
   addToCohort(cohortId: string, input: AddToCohortRequest): Promise<AddToCohortResponse>
+
+  /** Submission triage API helpers (requires a `submissions` API key or admin triage relay). */
+  triage: GrouchoTriageClient
 }
 
 function joinUrl(base: string, path: string): string {
@@ -422,6 +457,126 @@ export function createClient(options: GrouchoClientOptions): GrouchoClient {
         headers: headers(undefined),
         body: JSON.stringify(input),
       })
+    },
+
+    triage: {
+      async discover(input) {
+        return requestJson<DiscoverTriageResponse>(
+          joinUrl(options.baseUrl, "/v1/submissions/triage/discover"),
+          {
+            method: "POST",
+            headers: headers(undefined),
+            body: JSON.stringify(input),
+          },
+        )
+      },
+
+      async getConfig() {
+        return requestJson<{ config: SubmissionTriageConfig | null }>(
+          joinUrl(options.baseUrl, "/v1/submissions/triage/config"),
+          { method: "GET", headers: headers(undefined) },
+        )
+      },
+
+      async updateConfig(input) {
+        return requestJson<{ config: SubmissionTriageConfig }>(
+          joinUrl(options.baseUrl, "/v1/submissions/triage/config"),
+          {
+            method: "PUT",
+            headers: headers(undefined),
+            body: JSON.stringify(input),
+          },
+        )
+      },
+
+      async analyze(input) {
+        return requestJson<SubmissionTriageResult>(
+          joinUrl(options.baseUrl, "/v1/submissions/triage/analyze"),
+          {
+            method: "POST",
+            headers: headers(undefined),
+            body: JSON.stringify(input),
+          },
+        )
+      },
+
+      async getRuns(opts) {
+        const params = new URLSearchParams()
+        if (opts?.limit !== undefined) params.set("limit", String(opts.limit))
+        const search = params.toString()
+        const url = joinUrl(
+          options.baseUrl,
+          `/v1/submissions/triage/runs${search ? `?${search}` : ""}`,
+        )
+        return requestJson<TriageRunsResponse>(url, {
+          method: "GET",
+          headers: headers(undefined),
+        })
+      },
+
+      async listActions() {
+        return requestJson<TriageActionsResponse>(
+          joinUrl(options.baseUrl, "/v1/submissions/triage/actions"),
+          { method: "GET", headers: headers(undefined) },
+        )
+      },
+
+      async createAction(input) {
+        return requestJson<TriageActionMutationResponse>(
+          joinUrl(options.baseUrl, "/v1/submissions/triage/actions"),
+          {
+            method: "POST",
+            headers: headers(undefined),
+            body: JSON.stringify(input),
+          },
+        )
+      },
+
+      async updateAction(actionId, input) {
+        return requestJson<TriageActionMutationResponse>(
+          joinUrl(options.baseUrl, `/v1/submissions/triage/actions/${encodeURIComponent(actionId)}`),
+          {
+            method: "PATCH",
+            headers: headers(undefined),
+            body: JSON.stringify(input),
+          },
+        )
+      },
+
+      async deleteAction(actionId) {
+        await requestVoid(
+          joinUrl(options.baseUrl, `/v1/submissions/triage/actions/${encodeURIComponent(actionId)}`),
+          { method: "DELETE", headers: headers(undefined) },
+        )
+      },
+
+      async listDismissals() {
+        return requestJson<{ dismissals: TriageDismissal[] }>(
+          joinUrl(options.baseUrl, "/v1/submissions/triage/dismissals"),
+          { method: "GET", headers: headers(undefined) },
+        )
+      },
+
+      async createDismissal(input) {
+        return requestJson<{ dismissal: TriageDismissal; created: boolean }>(
+          joinUrl(options.baseUrl, "/v1/submissions/triage/dismissals"),
+          {
+            method: "POST",
+            headers: headers(undefined),
+            body: JSON.stringify(input),
+          },
+        )
+      },
+
+      async deleteDismissal(dismissalId) {
+        await requestVoid(
+          joinUrl(
+            options.baseUrl,
+            `/v1/submissions/triage/dismissals/${encodeURIComponent(dismissalId)}`,
+          ),
+          { method: "DELETE", headers: headers(undefined) },
+        )
+      },
     },
   }
 }

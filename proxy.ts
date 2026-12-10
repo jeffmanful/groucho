@@ -143,6 +143,18 @@ export async function proxy(req: NextRequest) {
   if (PUBLIC_PATHS.some((p) => pathname.startsWith(p)))
     return NextResponse.next()
 
+  const isPublicDocsEnabled =
+    process.env.GROUCHO_PUBLIC_DOCS === "true" ||
+    process.env.GROUCHO_PUBLIC_DOCS === "1"
+  if (
+    isPublicDocsEnabled &&
+    (pathname === "/docs" ||
+      pathname.startsWith("/docs/") ||
+      pathname === "/api/openapi")
+  ) {
+    return nextWithRequestId(req)
+  }
+
   if (pathname.startsWith("/demo/project/") || pathname === "/api/demo/project" ||
     (pathname.startsWith("/api/demo/colors/") && req.headers.has("x-groucho-project-demo"))) {
     // Each demo handler validates the project link before loading project details or sessions.

@@ -10,6 +10,7 @@ Current guidance reviewed against repository source on 2 November 2026. Begin wi
 | [Shared conversation engine](reusable-conversation-engine.md) | COLORS runtime extraction, public demo contracts, rollout, recovery and verification |
 | [Creating a demo persona](demo-persona-creation.md) | Character briefs, profiles, fields, choices and adding another demo |
 | [Client integration](client-integration-guide.md) | Server relays, identity, keys, sessions, decisions and webhooks |
+| [Submission triage API & SDK](submission-triage-api.md) | Batch duplicate/spam detection, curator squash/flag actions, zero-PII relays and React triage widgets |
 | [SDK surface](sdk-surface.md) | Actual package name, source entry points and version adoption |
 
 ## Configuration and operations
@@ -25,6 +26,7 @@ Current guidance reviewed against repository source on 2 November 2026. Begin wi
 
 ## COLORS and interactions
 
+- [COLORS visual guide (Website & Forum)](colors-integration-visual-guide.md): end-to-end diagrams for Website submission triage vs. Forum conversational intake.
 - [COLORS engine and completion](colors-conversation-engine.md).
 - [Invitation-only Forum pilot](colors-admin-pilot.md) and [protected reviewer demo](colors-forum-demo.md): distinct experiences with distinct permissions.
 - [Community/artist intake](artist-forum-application.md), [membership brief](colors-forum-membership-brief.md), [conversation quality rubric](colors-conversation-guide-and-rubric.md).

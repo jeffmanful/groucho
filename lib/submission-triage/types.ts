@@ -238,6 +238,27 @@ export type TriageResultSummary = {
   aiDegraded: boolean
 }
 
+export type TriageCleanedQueueEntry = {
+  id: string
+  label: string
+  submittedAt: string | null
+  state: "clean" | "kept" | "flagged" | "noted"
+  squashedCount: number
+  squashedSubmissionIds: string[]
+  flags: TriageFlag[]
+  notes: TriageSubmissionNote[]
+}
+
+export type TriageCleanedQueue = {
+  originalCount: number
+  keptCount: number
+  squashedCount: number
+  flaggedCount: number
+  keptIds: string[]
+  hiddenIds: string[]
+  entries: TriageCleanedQueueEntry[]
+}
+
 export type SubmissionTriageResult = {
   runId: string | null
   configRevision: number
@@ -251,6 +272,7 @@ export type SubmissionTriageResult = {
   appliedActions: TriageAction[]
   submissionStatuses: Record<string, TriageSubmissionStatus>
   submissionLabels?: Record<string, string>
+  cleanedQueue?: TriageCleanedQueue
 }
 
 export type TriageRunSummary = {

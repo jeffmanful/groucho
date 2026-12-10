@@ -919,3 +919,242 @@
 .groucho-artist-intake p { margin: 0; line-height: 1.5; }
 .groucho-artist-intake button { min-height: 44px; justify-self: start; }
 .groucho-artist-intake :disabled { opacity: .6; cursor: wait; }
+
+/* Submission triage dashboard widgets */
+.groucho-triage-bar,
+.groucho-triage-panel,
+.groucho-triage-card {
+  --gt-bg: var(--groucho-bg, #0a0a0a);
+  --gt-surface: var(--groucho-surface, #141414);
+  --gt-fg: var(--groucho-fg, rgba(255, 255, 255, 0.92));
+  --gt-muted: var(--groucho-muted, rgba(255, 255, 255, 0.6));
+  --gt-border: var(--groucho-border, rgba(255, 255, 255, 0.14));
+  --gt-accent: var(--groucho-accent, #ffffff);
+  --gt-accent-fg: var(--groucho-accent-fg, #0a0a0a);
+  --gt-danger: var(--groucho-error, #ef4444);
+  --gt-warning: var(--groucho-warning, #f59e0b);
+  --gt-success: var(--groucho-success, #22c55e);
+  color: var(--gt-fg);
+  font-family: var(--groucho-font-sans, inherit);
+}
+
+.groucho-triage-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 16px;
+  border: 1px solid var(--gt-border);
+  border-radius: 10px;
+  background: var(--gt-surface);
+}
+
+.groucho-triage-bar__metrics,
+.groucho-triage-bar__controls,
+.groucho-triage-filter-group,
+.groucho-triage-pills,
+.groucho-triage-card__actions,
+.groucho-triage-row-badges,
+.groucho-triage-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.groucho-triage-stat {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--gt-border);
+  font-size: 12.5px;
+  color: var(--gt-muted);
+}
+
+.groucho-triage-stat strong {
+  color: var(--gt-fg);
+  font-weight: 600;
+}
+
+.groucho-triage-stat--danger {
+  border-color: rgba(239, 68, 68, 0.35);
+}
+
+.groucho-triage-stat--warn {
+  border-color: rgba(245, 158, 11, 0.35);
+}
+
+.groucho-triage-stat--ok {
+  border-color: rgba(34, 197, 94, 0.35);
+}
+
+.groucho-triage-chip,
+.groucho-triage-tab,
+.groucho-triage-btn {
+  border: 1px solid var(--gt-border);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--gt-fg);
+  font: inherit;
+  font-size: 12.5px;
+  padding: 6px 11px;
+  cursor: pointer;
+}
+
+.groucho-triage-chip--active,
+.groucho-triage-tab--active,
+.groucho-triage-btn--primary {
+  background: var(--gt-accent);
+  color: var(--gt-accent-fg);
+  border-color: var(--gt-accent);
+  font-weight: 500;
+}
+
+.groucho-triage-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.groucho-triage-panel {
+  display: grid;
+  gap: 12px;
+}
+
+.groucho-triage-list {
+  display: grid;
+  gap: 12px;
+}
+
+.groucho-triage-card {
+  display: grid;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid var(--gt-border);
+  border-radius: 10px;
+  background: var(--gt-bg);
+}
+
+.groucho-triage-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.groucho-triage-card__title {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.groucho-triage-card__reason {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--gt-muted);
+}
+
+.groucho-triage-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 9px;
+  border-radius: 6px;
+  border: 1px solid var(--gt-border);
+  background: var(--gt-surface);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.groucho-triage-pill__id {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 400;
+  opacity: 0.65;
+}
+
+.groucho-triage-expand {
+  border: 1px dashed var(--gt-border);
+  border-radius: 6px;
+  background: transparent;
+  color: var(--gt-muted);
+  font: inherit;
+  font-size: 12px;
+  padding: 2px 8px;
+  cursor: pointer;
+}
+
+.groucho-triage-drawer {
+  display: grid;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--gt-border);
+}
+
+.groucho-triage-drawer__row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 10px;
+}
+
+.groucho-triage-field {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--gt-muted);
+}
+
+.groucho-triage-field input,
+.groucho-triage-field select {
+  border: 1px solid var(--gt-border);
+  border-radius: 6px;
+  background: var(--gt-surface);
+  color: var(--gt-fg);
+  font: inherit;
+  padding: 7px 9px;
+}
+
+.groucho-triage-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.groucho-triage-badge--high {
+  background: rgba(239, 68, 68, 0.16);
+  color: var(--gt-danger);
+}
+
+.groucho-triage-badge--medium {
+  background: rgba(245, 158, 11, 0.16);
+  color: var(--gt-warning);
+}
+
+.groucho-triage-badge--low {
+  border: 1px solid var(--gt-border);
+  color: var(--gt-muted);
+}
+
+.groucho-triage-badge--ok {
+  background: rgba(34, 197, 94, 0.16);
+  color: var(--gt-success);
+}
+
+.groucho-triage-badge--info {
+  border: 1px solid var(--gt-border);
+  color: var(--gt-fg);
+}
+
+.groucho-triage-empty {
+  margin: 0;
+  font-size: 13px;
+  color: var(--gt-muted);
+}

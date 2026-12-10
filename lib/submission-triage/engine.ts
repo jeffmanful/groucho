@@ -16,6 +16,8 @@ import {
   type SubmissionTriageResult,
   type SuppressedTriageFinding,
   type TriageAction,
+  type TriageCleanedQueue,
+  type TriageCleanedQueueEntry,
   type TriageConfidence,
   type TriageDismissal,
   type TriageFinding,
@@ -255,12 +257,44 @@ export async function runSubmissionTriage(input: {
       (action.fingerprint !== null && batchFingerprints.has(action.fingerprint)),
   )
 
-  const squashedSubmissionsCount = Object.values(submissionStatuses).filter(
-    (status) => status.state === "squashed" && batchIds.has(status.submissionId),
-  ).length
-  const flaggedSubmissionsCount = Object.values(submissionStatuses).filter(
-    (status) => status.flags.length > 0 && batchIds.has(status.submissionId),
-  ).length
+  const keptIds: string[] = []
+  const hiddenIds: string[] = []
+  const cleanedEntries: TriageCleanedQueueEntry[] = []
+  let flaggedInQueue = 0
+
+  for (const sub of input.submissions) {
+    const status = submissionStatuses[sub.id]
+    if (status?.state === "squashed") {
+      hiddenIds.push(sub.id)
+      continue
+    }
+    const flags = status?.flags ?? []
+    if (flags.length > 0) flaggedInQueue += 1
+    keptIds.push(sub.id)
+    cleanedEntries.push({
+      id: sub.id,
+      label: submissionLabels[sub.id] ?? sub.id,
+      submittedAt: sub.submittedAt,
+      state: status ? (status.state as "kept" | "flagged" | "noted") : "clean",
+      squashedCount: status?.squashedSubmissionIds.length ?? 0,
+      squashedSubmissionIds: status?.squashedSubmissionIds ?? [],
+      flags,
+      notes: status?.notes ?? [],
+    })
+  }
+
+  const cleanedQueue: TriageCleanedQueue = {
+    originalCount: input.submissions.length,
+    keptCount: keptIds.length,
+    squashedCount: hiddenIds.length,
+    flaggedCount: flaggedInQueue,
+    keptIds,
+    hiddenIds,
+    entries: cleanedEntries,
+  }
+
+  const squashedSubmissionsCount = hiddenIds.length
+  const flaggedSubmissionsCount = flaggedInQueue
 
   const summary: SubmissionTriageResult["summary"] = {
     totalSubmissions: input.submissions.length,
@@ -288,6 +322,7 @@ export async function runSubmissionTriage(input: {
     appliedActions,
     submissionStatuses,
     submissionLabels,
+    cleanedQueue,
   }
 
   if (input.saveRun !== false) {

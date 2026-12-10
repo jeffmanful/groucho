@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation"
 import { Suspense, useEffect, useRef, useState, type ReactNode } from "react"
 import {
   ArrowLeft,
+  BookOpen,
   Building2,
   ChevronsUpDown,
   ClipboardCheck,
@@ -322,6 +323,10 @@ function WorkspaceShell({ children, orgId }: { children: React.ReactNode; orgId:
               All organisations
             </Link>
           ) : null}
+          <Link className={styles.backLink} href="/docs" onClick={() => setMenu(false)}>
+            <BookOpen size={16} strokeWidth={1.75} aria-hidden="true" />
+            API docs
+          </Link>
           <ThemeToggle preference={theme.preference} onChange={theme.setPreference} />
           <div className={styles.identity}>
             <span className={styles.avatar} aria-hidden="true">

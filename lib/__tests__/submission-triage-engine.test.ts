@@ -853,6 +853,164 @@ describe("hybrid submission triage engine", () => {
     })
   })
 
+  it("never stores or forwards raw emails to LLM projections while building cleanedQueue", async () => {
+    const rawBatch = [
+      {
+        id: "p-1",
+        artist_name: "Artist Alpha",
+        email: "alpha-secret@example.test",
+        bio: "Contact alpha-secret@example.test or +1 555-234-5678 for bookings across Europe and North America.",
+        created_at: "2026-12-08T10:00:00Z",
+        tracks: '["https://open.spotify.com/track/alpha1"]',
+      },
+      {
+        id: "p-2",
+        artist_name: "Artist Alpha",
+        email: "alpha-secret@example.test",
+        bio: "Contact alpha-secret@example.test or +1 555-234-5678 for bookings across Europe and North America.",
+        created_at: "2026-12-08T10:01:00Z",
+        tracks: '["https://open.spotify.com/track/alpha1"]',
+      },
+      {
+        id: "p-3",
+        artist_name: "Artist Beta",
+        email: "beta-secret@example.test",
+        bio: "Indie soul vocalist from Toronto.",
+        created_at: "2026-12-08T10:05:00Z",
+        tracks: '["https://open.spotify.com/track/beta1"]',
+      },
+    ]
+
+    const parsed = parseSubmissionBatch(rawBatch)
+    if (!parsed.ok) throw new Error("Expected valid batch")
+    const shape = inspectSubmissionShape(parsed.submissions.map((s) => s.data))
+    const heuristic = heuristicSchemaFromShape(shape, COLORS_SAMPLE_CONTEXT)
+    const config: SubmissionTriageConfig = {
+      organisationId: "org-1",
+      projectId: "proj-1",
+      revision: 1,
+      status: "ready",
+      projectContext: COLORS_SAMPLE_CONTEXT,
+      idField: heuristic.idField,
+      timestampField: heuristic.timestampField,
+      fields: heuristic.fields,
+      clarifyingQuestions: [],
+      rules: {
+        ...heuristic.rules,
+        allowRepresentativeMultipleSubjects: false,
+      },
+      sampleShape: shape,
+      updatedBy: "tester@example.test",
+    }
+
+    const capturedPayloads: string[] = []
+    const spyAi = vi.fn(async (opts: { userContent: string }) => {
+      capturedPayloads.push(opts.userContent)
+      return { assessments: [] }
+    })
+
+    const result = await runSubmissionTriage({
+      organisationId: "org-1",
+      projectId: "proj-1",
+      submissions: parsed.submissions,
+      config,
+      dismissals: [],
+      actions: [
+        {
+          id: "act-squash-alpha",
+          organisationId: "org-1",
+          projectId: "proj-1",
+          fingerprint: null,
+          findingCategory: "collision",
+          actionType: "squash",
+          primarySubmissionId: "p-1",
+          targetSubmissionIds: ["p-1", "p-2"],
+          squashedSubmissionIds: ["p-2"],
+          flag: "duplicate",
+          note: "Merged Alpha",
+          actorId: "curator@example.test",
+          createdAt: "2026-12-08T10:10:00Z",
+          updatedAt: "2026-12-08T10:10:00Z",
+        },
+      ],
+      useAi: true,
+      saveRun: false,
+      callSchema: spyAi,
+    })
+
+    // Raw emails never appear in result or evidence or LLM payloads
+    const serializedResult = JSON.stringify(result)
+    expect(serializedResult).not.toContain("alpha-secret@example.test")
+    expect(serializedResult).not.toContain("beta-secret@example.test")
+    expect(serializedResult).not.toContain("555-234-5678")
+
+    // Verify cleanedQueue structure preserves artist labels and drops p-2
+    expect(result.cleanedQueue).toEqual({
+      originalCount: 3,
+      keptCount: 2,
+      squashedCount: 1,
+      flaggedCount: 1,
+      keptIds: ["p-1", "p-3"],
+      hiddenIds: ["p-2"],
+      entries: [
+        expect.objectContaining({
+          id: "p-1",
+          label: "Artist Alpha",
+          state: "kept",
+          squashedCount: 1,
+          squashedSubmissionIds: ["p-2"],
+          flags: ["duplicate"],
+        }),
+        expect.objectContaining({
+          id: "p-3",
+          label: "Artist Beta",
+          state: "clean",
+          squashedCount: 0,
+          squashedSubmissionIds: [],
+          flags: [],
+        }),
+      ],
+    })
+
+    // Re-running without actions so AI actually inspects the cluster must NOT leak email/phone
+    const aiPreview = await runSubmissionTriage({
+      organisationId: "org-1",
+      projectId: "proj-1",
+      submissions: parsed.submissions,
+      config,
+      dismissals: [],
+      actions: [],
+      useAi: true,
+      saveRun: false,
+      callSchema: spyAi,
+    })
+    expect(aiPreview.collisions.length + aiPreview.groups.length + aiPreview.possibleSpam.length).toBeGreaterThan(0)
+    expect(capturedPayloads.join(" ")).not.toContain("alpha-secret@example.test")
+    expect(capturedPayloads.join(" ")).not.toContain("555-234-5678")
+
+    // Client-hashed tokens (`hashed:...`) match repeat submitters identically to raw emails
+    const hashedBatch = rawBatch.slice(0, 2).map((row) => ({
+      ...row,
+      email: "hashed:0011223344556677",
+      bio: "Distinct short bio A",
+      tracks: `["https://open.spotify.com/track/unique-${row.id}"]`,
+    }))
+    const hashedParsed = parseSubmissionBatch(hashedBatch)
+    if (!hashedParsed.ok) throw new Error("Expected valid hashed batch")
+    const hashedResult = await runSubmissionTriage({
+      organisationId: "org-1",
+      projectId: "proj-1",
+      submissions: hashedParsed.submissions,
+      config,
+      dismissals: [],
+      useAi: false,
+      saveRun: false,
+    })
+    expect(
+      [...hashedResult.collisions, ...hashedResult.groups, ...hashedResult.possibleSpam],
+    ).toHaveLength(1)
+  })
+
   it("merges 120+ spam-wave entries (spacing variants + bio mentions) into 1 finding with zero overlapping IDs", async () => {
     const wave = Array.from({ length: 120 }, (_, i) => ({
       id: `w-${i + 1}`,

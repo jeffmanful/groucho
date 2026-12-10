@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto"
+import { redactPiiInText } from "@/lib/profile-extraction"
 import {
   canonicalizeProfileValue,
   canonicalizeUrl,
@@ -204,11 +205,26 @@ type InvertedBucket = {
   ids: string[]
 }
 
+function safeDisplayValue(
+  role: TriageFieldRole,
+  raw: string,
+  normalized: string,
+  maxLen = 200,
+): string {
+  if (role === "submitter" || /[^\s@]+@[^\s@]+\.[^\s@]+/.test(raw)) {
+    const token = createHash("sha256").update(normalized).digest("hex").slice(0, 8)
+    return `submitter #${token}`
+  }
+  return redactPiiInText(raw).trim().slice(0, maxLen)
+}
+
 function buildCompactProjection(proj: SubmissionProjection) {
   const fields: Record<string, string[]> = {}
   for (const [role, entries] of Object.entries(proj.valuesByRole)) {
     if (role === "ignore" || role === "status" || entries.length === 0) continue
-    fields[role] = entries.slice(0, 6).map((e) => e.raw.slice(0, 180))
+    fields[role] = entries
+      .slice(0, 6)
+      .map((e) => safeDisplayValue(role as TriageFieldRole, e.raw, e.normalized, 180))
   }
   return {
     id: proj.id,
@@ -378,7 +394,7 @@ function displayLabelForProjection(proj: SubmissionProjection): string {
     proj.valuesByRole.profile_url[0]?.raw ??
     proj.valuesByRole.work_title[0]?.raw ??
     proj.id
-  return raw.trim().slice(0, 120) || proj.id
+  return redactPiiInText(raw).trim().slice(0, 120) || proj.id
 }
 
 function dominantSubjectLabel(members: SubmissionProjection[]): string {
@@ -391,7 +407,7 @@ function dominantSubjectLabel(members: SubmissionProjection[]): string {
       existing.count += 1
     } else {
       counts.set(entry.normalized, {
-        display: entry.raw.trim().slice(0, 120) || member.id,
+        display: redactPiiInText(entry.raw).trim().slice(0, 120) || member.id,
         count: 1,
         firstIndex: member.index,
       })
@@ -708,7 +724,7 @@ export function findCandidateClusters(
           buckets.set(bucketKey, {
             kind,
             fieldPath: item.path,
-            displayValue: item.raw.slice(0, 200),
+            displayValue: safeDisplayValue(role, item.raw, item.normalized, 200),
             normalized: item.normalized,
             ids: [proj.id],
           })
@@ -734,7 +750,7 @@ export function findCandidateClusters(
       } else {
         freeTextBuckets.set(item.normalized, {
           fieldPath: item.path,
-          preview: item.raw.slice(0, 140),
+          preview: redactPiiInText(item.raw).trim().slice(0, 140),
           ids: [proj.id],
         })
       }
