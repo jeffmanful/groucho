@@ -77,6 +77,15 @@ export type ApplicantRequestOptions = {
   applicant?: ApplicantConnection
 }
 
+export interface SubmissionIndexClient {
+  assess(input: components["schemas"]["IndexLookup"]): Promise<components["schemas"]["ArtistAssessmentBatch"]>
+  enrich(input: components["schemas"]["IndexLookup"]): Promise<components["schemas"]["ArtistEvidenceBatch"]>
+  sync(input: components["schemas"]["IndexSync"]): Promise<components["schemas"]["IndexReceipt"]>
+  process(input?: components["schemas"]["IndexProcess"]): Promise<components["schemas"]["IndexStatus"]>
+  lookup(input: components["schemas"]["IndexLookup"]): Promise<components["schemas"]["IndexStatus"]>
+  review(input: components["schemas"]["IndexReview"]): Promise<components["schemas"]["IndexReviewed"]>
+}
+
 export interface GrouchoTriageClient {
   discover(input: DiscoverTriageInput): Promise<DiscoverTriageResponse>
   getConfig(): Promise<{ config: SubmissionTriageConfig | null }>
@@ -181,6 +190,7 @@ export interface GrouchoClient {
   addToCohort(cohortId: string, input: AddToCohortRequest): Promise<AddToCohortResponse>
 
   /** Submission triage API helpers (requires a `submissions` API key or admin triage relay). */
+  submissionIndex: SubmissionIndexClient
   triage: GrouchoTriageClient
 }
 
@@ -289,6 +299,12 @@ export function createClient(options: GrouchoClientOptions): GrouchoClient {
       return (await res.json()) as T
     }
     throw invalidJsonResponseError(res)
+  }
+
+  function indexRequest<T>(operation: keyof SubmissionIndexClient, body: unknown): Promise<T> {
+    return requestJson<T>(joinUrl(options.baseUrl, "/v1/submissions/index/" + operation), {
+      method: "POST", headers: headers(undefined), body: JSON.stringify(body),
+    })
   }
 
   async function requestVoid(url: string, init: RequestInit): Promise<void> {
@@ -459,6 +475,14 @@ export function createClient(options: GrouchoClientOptions): GrouchoClient {
       })
     },
 
+    submissionIndex: {
+      assess: input => indexRequest("assess", input),
+      enrich: input => indexRequest("enrich", input),
+      sync: input => indexRequest("sync", input),
+      process: (input = {}) => indexRequest("process", input),
+      lookup: input => indexRequest("lookup", input),
+      review: input => indexRequest("review", input),
+    },
     triage: {
       async discover(input) {
         return requestJson<DiscoverTriageResponse>(

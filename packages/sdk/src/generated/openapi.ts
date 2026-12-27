@@ -262,6 +262,108 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/submissions/index/assess": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read advisory recommendations and current artist evidence for up to 50 active submissions */
+        post: operations["assessSubmissions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/submissions/index/enrich": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read current artist evidence for up to 50 active submissions */
+        post: operations["enrichSubmissions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/submissions/index/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Store up to 250 versioned token projections, archive markers or permanent deletion markers */
+        post: operations["syncSubmissionIndex"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/submissions/index/process": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Claim and publish one pending project rebuild */
+        post: operations["processSubmissionIndex"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/submissions/index/lookup": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Read project status and groups intersecting up to 50 submission IDs */
+        post: operations["lookupSubmissionIndex"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/submissions/index/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Record an idempotent dismissal or undo for one finding revision */
+        post: operations["reviewSubmissionIndex"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/submissions/triage/config": {
         parameters: {
             query?: never;
@@ -406,6 +508,114 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        ArtistContext: {
+            /** @description Project-scoped token for a manually linked artist only */
+            key: string | null;
+            /** @enum {string} */
+            link: "manual" | "automatic" | "unlinked" | "ambiguous";
+            publishedShows: number | null;
+            instagram: components["schemas"]["ProfileCheck"];
+            youtube: components["schemas"]["ProfileCheck"];
+            tiktok: components["schemas"]["ProfileCheck"];
+        };
+        /** @enum {string} */
+        ProfileCheck: "match" | "conflict" | "supplied" | "directory_only" | "missing" | "invalid";
+        ArtistAssessmentBatch: {
+            evidence: components["schemas"]["ArtistEvidenceBatch"];
+            assessments: components["schemas"]["ArtistAssessment"][];
+        };
+        ArtistAssessment: {
+            id: string;
+            version: number;
+            profileRevision: number;
+            objective: string;
+            /** @enum {string} */
+            action: "verify_artist" | "check_profiles" | "find_audio" | "listen_new" | "compare_links" | "listen";
+            recommendation: string;
+            reasons: {
+                explanation: string;
+                /** @description Submission ID, source version and I3 field, e.g. 2601@7/workCount. */
+                evidenceIds: string[];
+            }[];
+        };
+        ArtistEvidenceBatch: {
+            items: {
+                id: string;
+                version: number;
+                /** @enum {string} */
+                source: "host";
+                /** Format: date-time */
+                observedAt: string;
+                /** @enum {string} */
+                link: "manual" | "automatic" | "unlinked" | "ambiguous";
+                publishedShows: number | null;
+                previousCount: number | null;
+                recentIds: string[];
+                workCount: number;
+                repeatedCount: number | null;
+                instagram: components["schemas"]["ProfileCheck"];
+                youtube: components["schemas"]["ProfileCheck"];
+                tiktok: components["schemas"]["ProfileCheck"];
+                uses: ("display" | "comparison")[];
+            }[];
+        };
+        IndexSync: {
+            rows: {
+                id: string;
+                version: number;
+                /** @enum {string} */
+                status: "active" | "archived" | "deleted";
+                /** @description Required for active rows only. Equality tokens and optional structured artist context only. No raw links or contacts. */
+                snapshot?: {
+                    artist?: components["schemas"]["ArtistContext"];
+                    /** Format: date-time */
+                    created_at: string;
+                    artist_name: string | null;
+                    artist_id: string | null;
+                    submitter: string | null;
+                    tracks: string[];
+                };
+            }[];
+        };
+        IndexReceipt: {
+            generation: number;
+            changed: boolean;
+        };
+        IndexProcess: {
+            retry?: boolean;
+        };
+        IndexLookup: {
+            ids: string[];
+        };
+        IndexReview: {
+            /** Format: uuid */
+            reviewId: string;
+            actor: string;
+            fingerprint: string;
+            revision: string;
+            dismissed: boolean;
+        };
+        IndexReviewed: Record<string, never>;
+        IndexStatus: {
+            generation: number;
+            /** @enum {string} */
+            state: "pending" | "running" | "ready" | "failed";
+            /** Format: date-time */
+            publishedAt: string | null;
+            total: number;
+            indexed: string[];
+            groups: {
+                fingerprint: string;
+                revision: string;
+                members: string[];
+                evidence: string[];
+                /** @enum {string} */
+                category: "collision" | "group" | "possible_spam";
+                /** @enum {string} */
+                confidence: "low" | "medium" | "high";
+                dismissed: boolean;
+            }[];
+        };
         /** @description First-class applicant contact captured outside configurable flow/profile answers. */
         ApplicantIdentity: {
             /** Format: email */
@@ -1845,6 +2055,248 @@ export interface operations {
             };
             /** @description The cohort is locked */
             423: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    assessSubmissions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IndexLookup"];
+            };
+        };
+        responses: {
+            /** @description Evidence and recommendations under the published project profile. Missing evidence is omitted. Without a published profile, only evidence is returned. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistAssessmentBatch"];
+                };
+            };
+            /** @description Invalid credentials, input or unavailable evidence */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    enrichSubmissions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IndexLookup"];
+            };
+        };
+        responses: {
+            /** @description Current evidence. Records without I3 data are omitted. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ArtistEvidenceBatch"];
+                };
+            };
+            /** @description Invalid credentials, input or unavailable evidence */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    syncSubmissionIndex: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IndexSync"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexReceipt"];
+                };
+            };
+            /** @description Stale version, missing configuration or conflicting replay */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Cannot restore a permanently deleted submission */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request, scope, rate limit or processing failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    processSubmissionIndex: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IndexProcess"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexStatus"];
+                };
+            };
+            /** @description Stale version, missing configuration or conflicting replay */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Cannot restore a permanently deleted submission */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request, scope, rate limit or processing failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    lookupSubmissionIndex: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IndexLookup"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexStatus"];
+                };
+            };
+            /** @description Stale version, missing configuration or conflicting replay */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Cannot restore a permanently deleted submission */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request, scope, rate limit or processing failure */
+            default: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reviewSubmissionIndex: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["IndexReview"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["IndexReviewed"];
+                };
+            };
+            /** @description Stale version, missing configuration or conflicting replay */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Cannot restore a permanently deleted submission */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Invalid request, scope, rate limit or processing failure */
+            default: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -22,12 +22,18 @@ export function invitationAllowsStart(invitation: ResolvedApplicationInvitation 
     (invitation.audience === "artist" ? applicant.artist : applicant.details && !applicant.artist))
 }
 
+export function invitationCredentials(now = Date.now()) {
+  return {
+    token: "gai_" + randomBytes(32).toString("base64url"),
+    expiresAt: new Date(now + APPLICATION_INVITATION_LIFETIME_DAYS * 86_400_000).toISOString(),
+  }
+}
+
 export async function createApplicationInvitation(input: {
   organisationId: string; projectId: string; email: string; name?: string; audience: "community" | "artist";
   actorEmail: string | null; actorUserId: string | null;
 }) {
-  const token = `gai_${randomBytes(32).toString("base64url")}`
-  const expiresAt = new Date(Date.now() + APPLICATION_INVITATION_LIFETIME_DAYS * 86_400_000).toISOString()
+  const { token, expiresAt } = invitationCredentials()
   const { data, error } = await supabase.from("application_invitations").insert({
     organisation_id: input.organisationId, project_id: input.projectId, email: input.email.toLowerCase().trim(),
     name: input.name?.trim() || null, audience: input.audience, token_hash: invitationHash(token), expires_at: expiresAt,

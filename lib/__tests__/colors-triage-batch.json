@@ -1,0 +1,175 @@
+{
+  "mapping": {
+    "idField": "id",
+    "timestampField": "created_at",
+    "status": "ready",
+    "fields": [
+      {
+        "path": "artist_name",
+        "role": "subject_name"
+      },
+      {
+        "path": "artist_id",
+        "role": "strong_id"
+      },
+      {
+        "path": "tracks",
+        "role": "work_url"
+      },
+      {
+        "path": "submitter",
+        "role": "submitter"
+      }
+    ]
+  },
+  "submissions": [
+    {
+      "id": "90001",
+      "created_at": "2026-11-01T09:00:00.000Z",
+      "artist_name": "5ec91624d06432584bc55b5ec393941a77bab47ad71ebd385360f1e105200df2",
+      "artist_id": "851719b22d32fa384f73ee6e3c00fd0d550319c40312d72d5ae15c96a77117ff",
+      "submitter": "c4010a19f105baf3064a75791bb632b9f4cf76774444e01c222325ad2f170bdd",
+      "tracks": [
+        "https://work.invalid/a7c4c5aa2d20272f7410374b0b29174af1d3eecd5d7de5aedea3b1531dbe5e10"
+      ]
+    },
+    {
+      "id": "90002",
+      "created_at": "2026-11-02T09:01:00.000Z",
+      "artist_name": "5ec91624d06432584bc55b5ec393941a77bab47ad71ebd385360f1e105200df2",
+      "artist_id": "851719b22d32fa384f73ee6e3c00fd0d550319c40312d72d5ae15c96a77117ff",
+      "submitter": "c4010a19f105baf3064a75791bb632b9f4cf76774444e01c222325ad2f170bdd",
+      "tracks": [
+        "https://work.invalid/a7c4c5aa2d20272f7410374b0b29174af1d3eecd5d7de5aedea3b1531dbe5e10"
+      ]
+    },
+    {
+      "id": "90003",
+      "created_at": "2026-11-03T09:02:00.000Z",
+      "artist_name": "2baf4e18fabcf4f91d1f1b1091f517fb8d5a1ab081b68067ca081543306c1488",
+      "artist_id": "811d9347ee0ea2a2e4456b1be68bf84db44d25bc52a6a919715d06af88f8c145",
+      "submitter": "456abce7b5fa3e6bb6aee7c07386e51a7d2a2394a1f004a7ea2fec4859ada08e",
+      "tracks": [
+        "https://work.invalid/a9ed8ebd7ccf59f5420ddb423bc282c05cd82e60e6436e7d9c338bbde4a74152"
+      ]
+    },
+    {
+      "id": "90004",
+      "created_at": "2026-11-04T09:03:00.000Z",
+      "artist_name": "2baf4e18fabcf4f91d1f1b1091f517fb8d5a1ab081b68067ca081543306c1488",
+      "artist_id": "811d9347ee0ea2a2e4456b1be68bf84db44d25bc52a6a919715d06af88f8c145",
+      "submitter": "456abce7b5fa3e6bb6aee7c07386e51a7d2a2394a1f004a7ea2fec4859ada08e",
+      "tracks": [
+        "https://work.invalid/a21858d1e2c532f26c7c35c5a0859b1a58fcc486cf44fb8b5b6c13ad2bb4eb0f"
+      ]
+    },
+    {
+      "id": "90005",
+      "created_at": "2026-11-05T09:04:00.000Z",
+      "artist_name": "b0b412cc4a70ce17acde285ee4eed7a123a2dcf91e35131667defbc6e222141b",
+      "artist_id": "845b0479ec0f88133b1f0653dab8eb3a2ecd277f28d19e205711f48932990be8",
+      "submitter": "90ba64ca12094804766952f3d1438c4d867b4077e45000adbe64a79b0f9e3c3b",
+      "tracks": [
+        "https://work.invalid/43cb3a305269518317d1005990ac8c1d9779b654a27123b303697217b3a76584"
+      ]
+    },
+    {
+      "id": "90006",
+      "created_at": "2026-11-06T09:05:00.000Z",
+      "artist_name": "466fc4e2a2b38916b6fcffbdc26a6366bd5cb090479ddfadddfb398b1a5a40df",
+      "artist_id": "43a014d934c0fca43f54259a764e832e8b2211f9908b2cd32998543d079fd78e",
+      "submitter": "90ba64ca12094804766952f3d1438c4d867b4077e45000adbe64a79b0f9e3c3b",
+      "tracks": [
+        "https://work.invalid/e7531f3d3523efaadca43f64d6b7f925d933c9e85bc6f11019bd2248d3b519ff"
+      ]
+    },
+    {
+      "id": "90007",
+      "created_at": "2026-11-07T09:06:00.000Z",
+      "artist_name": "76e23d455996cc2c94228bf9f91995274c422df1617138b9244d57fdad779512",
+      "artist_id": "67e614cb459fada157cae934bc7e606ed2c39751972e7f32c2f521016ba772ee",
+      "submitter": "6a695f88bb77a327e64e86fc273093c6d6a21b70afd3f80a3874ef462ffa544c",
+      "tracks": [
+        "https://work.invalid/141cd56e12b4836763f6d3d4eedf4aba0f32ba026d34a01a4804afc36e55b1f5"
+      ]
+    },
+    {
+      "id": "90008",
+      "created_at": "2026-11-08T09:07:00.000Z",
+      "artist_name": "76e23d455996cc2c94228bf9f91995274c422df1617138b9244d57fdad779512",
+      "artist_id": "212cb60deb0b891135c8b435b28690182c943c552904431eb50fade7d885c5fd",
+      "submitter": "aae77f8271f2d2772992b9924e498807317f3fdf81849a578c410c1304664f51",
+      "tracks": [
+        "https://work.invalid/28097808ea653cfdc7d826d0fd81906c1324d29ef8ba7b5e7ca175d552d2cbe0"
+      ]
+    },
+    {
+      "id": "90009",
+      "created_at": "2026-11-09T09:08:00.000Z",
+      "artist_name": "74aee2dce156096c5cefb90f9f21a9250945e551f07a1847d8a3e181fc5853b1",
+      "artist_id": "442c94a54766a800f8645fd8e3351e006497701be54801f76b7e5a47610f577b",
+      "submitter": "a65813c5d196758f5e39bdab254198f87fe39622fb11c559d4874b3da2479691",
+      "tracks": [
+        "https://work.invalid/d33b245506d27f4d24dda4aae5985e0c555d8fe323214b610988dc38da75a937"
+      ]
+    },
+    {
+      "id": "90010",
+      "created_at": "2026-11-10T09:09:00.000Z",
+      "artist_name": "e6f8abe2f22c984612990dabbbbc04a3025a40e47c5f2da3126eac10945e3454",
+      "artist_id": "1c05fdee904920d84b7d514e5dcf947001ed4987e4102c421bb99903dc1f6ca8",
+      "submitter": "cb49def6d1df82211cf34251dff1f76f1da7569b9f741d81e7c3f3a758248731",
+      "tracks": [
+        "https://work.invalid/d33b245506d27f4d24dda4aae5985e0c555d8fe323214b610988dc38da75a937"
+      ]
+    },
+    {
+      "id": "90011",
+      "created_at": "2026-11-11T09:10:00.000Z",
+      "artist_name": "003980e6e0cff08607caec476e2cc3a20e10f24c519cfa91be4cbbaacb1ba085",
+      "artist_id": "b2a57f9314e2d5fbf1ab2dca9417e93415e061d1b696a840262528ffdc206ee5",
+      "submitter": "c673dff783c7e25fe7e9efa8859cb2a50eb5db5ba391ef771f218004d8ed8798",
+      "tracks": [
+        "https://work.invalid/f642053811ea735a69f87dc7b4b963559bf250b99145c760017ea630f3bc5682"
+      ]
+    },
+    {
+      "id": "90012",
+      "created_at": "2026-11-11T09:11:00.000Z",
+      "artist_name": "003980e6e0cff08607caec476e2cc3a20e10f24c519cfa91be4cbbaacb1ba085",
+      "artist_id": "b2a57f9314e2d5fbf1ab2dca9417e93415e061d1b696a840262528ffdc206ee5",
+      "submitter": "c673dff783c7e25fe7e9efa8859cb2a50eb5db5ba391ef771f218004d8ed8798",
+      "tracks": [
+        "https://work.invalid/f642053811ea735a69f87dc7b4b963559bf250b99145c760017ea630f3bc5682"
+      ]
+    },
+    {
+      "id": "90013",
+      "created_at": "2026-11-11T09:12:00.000Z",
+      "artist_name": "003980e6e0cff08607caec476e2cc3a20e10f24c519cfa91be4cbbaacb1ba085",
+      "artist_id": "b2a57f9314e2d5fbf1ab2dca9417e93415e061d1b696a840262528ffdc206ee5",
+      "submitter": "c673dff783c7e25fe7e9efa8859cb2a50eb5db5ba391ef771f218004d8ed8798",
+      "tracks": [
+        "https://work.invalid/f642053811ea735a69f87dc7b4b963559bf250b99145c760017ea630f3bc5682"
+      ]
+    },
+    {
+      "id": "90014",
+      "created_at": "2026-11-14T09:13:00.000Z",
+      "artist_name": "c4558e1aed148ab0142bcdd5693c023c573b157ff8318519e251ec3ddb9a77c1",
+      "artist_id": null,
+      "submitter": "bbaae71ea89c919920d48db97487fcea0a6981373cb06937eb3d4719b52d8b10",
+      "tracks": []
+    },
+    {
+      "id": "90015",
+      "created_at": "2026-11-15T09:14:00.000Z",
+      "artist_name": "7c4385cc871c5bd29d3fba0b8f109f7f5871b11e05680a1286319163fa0c18e3",
+      "artist_id": "fc1de1af0c848c45695a8883357f551d7bd03a6ede41d563175d474497a6c120",
+      "submitter": "bf901e67b11bb4d4ef4573207fd03519f18f869665e009cb12e6f0531e72f09f",
+      "tracks": [
+        "https://work.invalid/00f1890be4781eb58bebc9f2c0a9544c1d513c09d1f1533b977dae0bd8c8592a"
+      ]
+    }
+  ]
+}

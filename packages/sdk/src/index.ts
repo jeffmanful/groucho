@@ -39,6 +39,7 @@ export {
   type AddToCohortRequest,
   type AddToCohortResponse,
   type ApplicantRequestOptions,
+  type SubmissionIndexClient,
   type GrouchoTriageClient,
 } from "./client.js"
 export { GrouchoApiError } from "./errors.js"

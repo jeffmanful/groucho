@@ -38,3 +38,4 @@ export {
 export { APPLICANT_HEADERS, setApplicantHeaders, type ApplicantConnection } from "./applicant.js"
 export type { ApplicantRequestOptions } from "./client.js"
 export { createGrouchoApplicantRelay, type GrouchoApplicantRelayOptions } from "./applicant-relay.js"
+export { createYouTubeProvider, type ArtistProvider, type ChannelEvidence } from "./artist-provider.js"

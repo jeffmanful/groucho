@@ -1,5 +1,7 @@
 "use client"
 
+import { ArtistIntelligence } from "./ArtistIntelligence"
+import { ArtistProfilePanel } from "./ArtistProfilePanel"
 import Link from "next/link"
 import { useEffect, useMemo, useState, type ChangeEvent, type CSSProperties } from "react"
 import { ArrowLeft } from "lucide-react"
@@ -1323,6 +1325,8 @@ export function SubmissionTriageWorkspace({ projectId }: { projectId: string }) 
         </p>
       ) : null}
 
+      {canManage && <ArtistIntelligence key={base + "/intelligence"} endpoint={base + "/intelligence"} />}
+
       {/* Step 1: Submissions Input & Context */}
       <section className={triage.panel}>
         <div className={triage.panelHeader}>
@@ -1630,6 +1634,8 @@ export function SubmissionTriageWorkspace({ projectId }: { projectId: string }) 
           ) : null}
         </section>
       ) : null}
+
+      {canManage && config && <ArtistProfilePanel key={base} endpoint={base + "/assessment"} />}
 
       {/* Step 3: Results */}
       {activeResult ? (

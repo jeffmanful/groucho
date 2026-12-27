@@ -1,0 +1,49 @@
+.note, .body small, .detail dt, .detail details, .pages {
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+.note { margin: 5px 0 0; }
+.body, .detail, .list { display: grid; gap: 12px; min-width: 0; }
+.body { border-top: 1px solid var(--border); padding-top: 16px; }
+.body[aria-busy=true] { opacity: .65; }
+.metrics, .split { display: grid; gap: 12px; grid-template-columns: repeat(4,minmax(0,1fr)); }
+.metrics button, .list button {
+  display: grid;
+  gap: 8px;
+  padding: 14px;
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  color: inherit;
+  background: transparent;
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+.metrics button:hover, .list button:hover { border-color: var(--border-strong); }
+.metrics button[aria-pressed=true], .list button[aria-pressed=true] {
+  border-color: var(--accent);
+  background: color-mix(in srgb,var(--accent) 6%,transparent);
+}
+.metrics strong { font-size: 26px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.track, .track span { display: block; height: 4px; border-radius: 3px; background: var(--border); }
+.track span { background: var(--accent); }
+.split { grid-template-columns: minmax(260px, 1fr) minmax(0, 2fr); align-items: start; margin-top: 6px; }
+.list { gap: 5px; }
+.list button { padding: 11px; grid-template-columns: 1fr auto auto; align-items: center; overflow-wrap: anywhere; }
+.pages { display: flex; align-items: center; justify-content: space-between; margin-top: 10px; }
+.detail { border: 1px solid var(--border); border-radius: var(--radius-panel); padding: 20px; overflow-wrap: anywhere; }
+.detail h3, .detail p, .detail ul, .detail dl { margin: 0; }
+.detail ul { padding-left: 18px; line-height: 1.55; }
+.detail h3 { font-size: 18px; font-weight: 500; }
+.detail dl { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px 20px; }
+.detail dl div { padding-top: 8px; border-top: 1px solid var(--border); }
+.detail dd { margin: 3px 0 0; font-weight: 500; }
+.detail summary { cursor: pointer; }
+.detail details p { margin-top: 8px; }
+.ghost { height: 340px; border-radius: var(--radius-control); background: var(--border); }
+@media(max-width: 900px) {
+  .metrics { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .split { grid-template-columns: minmax(0,1fr); }
+  .list { max-height: 200px; overflow-y: auto; }
+}

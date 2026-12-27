@@ -473,6 +473,146 @@ paths:
         "423":
           description: The cohort is locked
 
+  /v1/submissions/index/assess:
+    post:
+      tags: [Submissions]
+      summary: Read advisory recommendations and current artist evidence for up to 50 active submissions
+      operationId: assessSubmissions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IndexLookup"
+      responses:
+        "200":
+          description: Evidence and recommendations under the published project profile. Missing evidence is omitted. Without a published profile, only evidence is returned.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtistAssessmentBatch"
+        default:
+          description: Invalid credentials, input or unavailable evidence
+  /v1/submissions/index/enrich:
+    post:
+      tags: [Submissions]
+      summary: Read current artist evidence for up to 50 active submissions
+      operationId: enrichSubmissions
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IndexLookup"
+      responses:
+        "200":
+          description: Current evidence. Records without I3 data are omitted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ArtistEvidenceBatch"
+        default:
+          description: Invalid credentials, input or unavailable evidence
+  /v1/submissions/index/sync:
+    post:
+      tags: [Submissions]
+      summary: Store up to 250 versioned token projections, archive markers or permanent deletion markers
+      operationId: syncSubmissionIndex
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IndexSync"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IndexReceipt"
+        "409":
+          description: Stale version, missing configuration or conflicting replay
+        "410":
+          description: Cannot restore a permanently deleted submission
+        default:
+          description: Invalid request, scope, rate limit or processing failure
+
+  /v1/submissions/index/process:
+    post:
+      tags: [Submissions]
+      summary: Claim and publish one pending project rebuild
+      operationId: processSubmissionIndex
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IndexProcess"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IndexStatus"
+        "409":
+          description: Stale version, missing configuration or conflicting replay
+        "410":
+          description: Cannot restore a permanently deleted submission
+        default:
+          description: Invalid request, scope, rate limit or processing failure
+
+  /v1/submissions/index/lookup:
+    post:
+      tags: [Submissions]
+      summary: Read project status and groups intersecting up to 50 submission IDs
+      operationId: lookupSubmissionIndex
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IndexLookup"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IndexStatus"
+        "409":
+          description: Stale version, missing configuration or conflicting replay
+        "410":
+          description: Cannot restore a permanently deleted submission
+        default:
+          description: Invalid request, scope, rate limit or processing failure
+
+  /v1/submissions/index/review:
+    post:
+      tags: [Submissions]
+      summary: Record an idempotent dismissal or undo for one finding revision
+      operationId: reviewSubmissionIndex
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/IndexReview"
+      responses:
+        "200":
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/IndexReviewed"
+        "409":
+          description: Stale version, missing configuration or conflicting replay
+        "410":
+          description: Cannot restore a permanently deleted submission
+        default:
+          description: Invalid request, scope, rate limit or processing failure
+
   /v1/submissions/triage/config:
     get:
       tags: [Submissions]
@@ -756,6 +896,162 @@ components:
         type: string
 
   schemas:
+    ArtistContext:
+      type: object
+      additionalProperties: false
+      required: [key, link, publishedShows, instagram, youtube, tiktok]
+      properties:
+        key: { type: [string, "null"], description: Project-scoped token for a manually linked artist only }
+        link: { type: string, enum: [manual, automatic, unlinked, ambiguous] }
+        publishedShows: { type: [integer, "null"], minimum: 0 }
+        instagram: { $ref: "#/components/schemas/ProfileCheck" }
+        youtube: { $ref: "#/components/schemas/ProfileCheck" }
+        tiktok: { $ref: "#/components/schemas/ProfileCheck" }
+    ProfileCheck:
+      type: string
+      enum: [match, conflict, supplied, directory_only, missing, invalid]
+    ArtistAssessmentBatch:
+      type: object
+      required: [evidence, assessments]
+      properties:
+        evidence: { $ref: "#/components/schemas/ArtistEvidenceBatch" }
+        assessments:
+          type: array
+          items: { $ref: "#/components/schemas/ArtistAssessment" }
+    ArtistAssessment:
+      type: object
+      required: [id, version, profileRevision, objective, action, recommendation, reasons]
+      properties:
+        id: { type: string }
+        version: { type: integer }
+        profileRevision: { type: integer }
+        objective: { type: string }
+        action:
+          type: string
+          enum: [verify_artist, check_profiles, find_audio, listen_new, compare_links, listen]
+        recommendation: { type: string }
+        reasons:
+          type: array
+          items:
+            type: object
+            required: [explanation, evidenceIds]
+            properties:
+              explanation: { type: string }
+              evidenceIds:
+                type: array
+                description: "Submission ID, source version and I3 field, e.g. 2601@7/workCount."
+                items: { type: string }
+    ArtistEvidenceBatch:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            type: object
+            required: [id, version, source, observedAt, link, publishedShows, previousCount, recentIds, workCount, repeatedCount, instagram, youtube, tiktok, uses]
+            properties:
+              id: { type: string }
+              version: { type: integer }
+              source: { type: string, enum: [host] }
+              observedAt: { type: string, format: date-time }
+              link: { type: string, enum: [manual, automatic, unlinked, ambiguous] }
+              publishedShows: { type: [integer, "null"] }
+              previousCount: { type: [integer, "null"] }
+              recentIds: { type: array, items: { type: string } }
+              workCount: { type: integer }
+              repeatedCount: { type: [integer, "null"] }
+              instagram: { $ref: "#/components/schemas/ProfileCheck" }
+              youtube: { $ref: "#/components/schemas/ProfileCheck" }
+              tiktok: { $ref: "#/components/schemas/ProfileCheck" }
+              uses: { type: array, items: { type: string, enum: [display, comparison] } }
+    IndexSync:
+      type: object
+      required: [rows]
+      properties:
+        rows:
+          type: array
+          minItems: 1
+          maxItems: 250
+          items:
+            type: object
+            required: [id, version, status]
+            properties:
+              id: { type: string, pattern: '^[1-9][0-9]{0,15}$' }
+              version: { type: integer, minimum: 1 }
+              status: { type: string, enum: [active, archived, deleted] }
+              snapshot:
+                type: object
+                description: Required for active rows only. Equality tokens and optional structured artist context only. No raw links or contacts.
+                required: [created_at, artist_name, artist_id, submitter, tracks]
+                properties:
+                  artist: { $ref: "#/components/schemas/ArtistContext" }
+                  created_at: { type: string, format: date-time }
+                  artist_name: { type: [string, "null"] }
+                  artist_id: { type: [string, "null"] }
+                  submitter: { type: [string, "null"] }
+                  tracks:
+                    type: array
+                    maxItems: 12
+                    items: { type: string }
+    IndexReceipt:
+      type: object
+      required: [generation, changed]
+      properties:
+        generation: { type: integer }
+        changed: { type: boolean }
+    IndexProcess:
+      type: object
+      properties:
+        retry: { type: boolean }
+    IndexLookup:
+      type: object
+      required: [ids]
+      properties:
+        ids:
+          type: array
+          maxItems: 50
+          items: { type: string }
+    IndexReview:
+      type: object
+      required: [reviewId, actor, fingerprint, revision, dismissed]
+      properties:
+        reviewId: { type: string, format: uuid }
+        actor: { type: string }
+        fingerprint: { type: string }
+        revision: { type: string }
+        dismissed: { type: boolean }
+    IndexReviewed:
+      type: object
+      additionalProperties: false
+    IndexStatus:
+      type: object
+      required: [generation, state, publishedAt, total, indexed, groups]
+      properties:
+        generation: { type: integer }
+        state: { type: string, enum: [pending, running, ready, failed] }
+        publishedAt: { type: [string, "null"], format: date-time }
+        total: { type: integer }
+        indexed:
+          type: array
+          items: { type: string }
+        groups:
+          type: array
+          items:
+            type: object
+            required: [fingerprint, revision, members, evidence, category, confidence, dismissed]
+            properties:
+              fingerprint: { type: string }
+              revision: { type: string }
+              members:
+                type: array
+                items: { type: string }
+              evidence:
+                type: array
+                items: { type: string }
+              category: { type: string, enum: [collision, group, possible_spam] }
+              confidence: { type: string, enum: [low, medium, high] }
+              dismissed: { type: boolean }
     ApplicantIdentity:
       type: object
       required: [email]

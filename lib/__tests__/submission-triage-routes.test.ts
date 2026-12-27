@@ -561,3 +561,69 @@ describe("triage squash, flag, and note actions routes", () => {
     expect(forbiddenRuns.status).toBe(403)
   })
 })
+
+it("replays the COLORS Admin pilot batch through the server SDK, saved check, dismissal and undo", async () => {
+  const { createClient } = await import("../../packages/sdk/src/client")
+  const { default: fixture } = await import("./colors-triage-batch.json")
+  const config = await import("@/app/v1/submissions/triage/config/route")
+  const analyze = await import("@/app/v1/submissions/triage/analyze/route")
+  const runs = await import("@/app/v1/submissions/triage/runs/route")
+  const dismissals = await import("@/app/v1/submissions/triage/dismissals/route")
+  const undo = await import("@/app/v1/submissions/triage/dismissals/[dismissalId]/route")
+  const api = createClient({
+    baseUrl: "http://localhost",
+    apiKey: "gk_test_sub",
+    fetch: async (url, init) => {
+      const request = new NextRequest(new Request(String(url), init))
+      const route = request.nextUrl.pathname.split("/").pop()!
+      if (route === "config") return request.method === "GET" ? config.GET(request) : config.PUT(request)
+      if (route === "analyze") return analyze.POST(request)
+      if (route === "runs") return runs.GET(request)
+      if (route === "dismissals") return request.method === "POST" ? dismissals.POST(request) : dismissals.GET(request)
+      if (request.method === "DELETE") return undo.DELETE(request, { params: Promise.resolve({ dismissalId: route }) })
+      throw Error("Unexpected pilot request")
+    },
+  }).triage
+  await api.updateConfig(fixture.mapping as Parameters<typeof api.updateConfig>[0])
+  expect((await api.getConfig()).config).toMatchObject(fixture.mapping)
+  const check = () => api.analyze({ submissions: fixture.submissions, useAi: false, saveRun: true })
+  const first = await check()
+  const { latest } = await api.getRuns({ limit: 1 })
+  expect(first.runId).toBeTruthy()
+  expect(latest?.id).toBe(first.runId)
+  expect(latest?.result.collisions).toEqual(first.collisions)
+  expect(Object.keys(latest?.result.submissionLabels ?? {})).toHaveLength(15)
+  const members = (items: typeof first.groups) => items.map(f => f.submissionIds)
+  expect(first.summary).toMatchObject({ totalSubmissions: 15, collisionCount: 2, groupCount: 2, possibleSpamCount: 1 })
+  expect(members(first.groups)).toContainEqual(["90007", "90008"])
+  const collaboration = first.collisions.find(f => f.submissionIds.includes("90009"))
+  expect(collaboration?.evidence.map(e => e.kind)).toContain("conflicting_identities")
+  const flagged = [...first.groups, ...first.possibleSpam, ...first.collisions].flatMap(f => f.submissionIds)
+  for (const control of ["90005", "90006", "90014", "90015"]) expect(flagged).not.toContain(control)
+  expect(members(first.collisions)).toContainEqual(["90001", "90002"])
+  expect(members(first.groups)).toContainEqual(["90003", "90004"])
+  expect(members(first.possibleSpam)).toContainEqual(["90011", "90012", "90013"])
+  const match = first.collisions.find(f => f.submissionIds.includes("90001"))!
+  const { dismissal } = await api.createDismissal({
+    fingerprint: match.fingerprint, submissionIds: match.submissionIds, category: match.category, actorId: "curator",
+  })
+  expect((await api.listDismissals()).dismissals).toHaveLength(1)
+  expect(members((await check()).collisions)).not.toContainEqual(match.submissionIds)
+  await api.deleteDismissal(dismissal.id)
+  expect(members((await check()).collisions)).toContainEqual(match.submissionIds)
+})
+
+it("keeps project index operations behind submissions credentials and hides internal job commands", async () => {
+  const { POST } = await import("@/app/v1/submissions/index/[operation]/route")
+  const request = async (operation: string, body: object) => POST(
+    new NextRequest("http://localhost/v1/submissions/index/" + operation, {
+      method: "POST", headers: { Authorization: "Bearer gk_test_sub" }, body: JSON.stringify(body),
+    }), { params: Promise.resolve({ operation }) },
+  )
+  expect((await request("publish", { groups: [] })).status).toBe(400)
+  expect((await request("sync", { rows: [] })).status).toBe(400)
+  dbState.apiKey!.scopes = ["applications"]
+  expect((await request("lookup", { ids: ["1"] })).status).toBe(403)
+  dbState.apiKey = null
+  expect((await request("process", {})).status).toBe(401)
+})
